@@ -63,5 +63,5 @@ function timingSafeEq(a: string, b: string) {
 }
 
 export const config = {
-  matcher: ["/((?!api/whatsapp|api/meta/webhook|api/cron|r/|api/report/|_next/static|_next/image|favicon.ico|samples/).*)"],
+  matcher: ["/((?!api/whatsapp|api/meta/webhook|api/meta/data-deletion|api/cron|r/|privacy|terms|data-deletion|_next/static|_next/image|favicon.ico|samples/).*)"],
 };

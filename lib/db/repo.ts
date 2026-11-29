@@ -649,3 +649,11 @@ export async function attentionItems(): Promise<{ business_id: string; business:
     out.push({ business_id: r.id, business: r.name, kind: "quiet", text: r.last_inbound_at ? "בעל העסק לא כתב לסוכנת שבוע (סימן לנטישה?)" : "בעל העסק עוד לא התחיל לדבר עם הסוכנת", at: toIso(r.last_inbound_at ?? r.created_at)! });
   return out.sort((a, b) => b.at.localeCompare(a.at));
 }
+
+/** שמירת מידע מינימלית (חוק הגנת הפרטיות): לידים ישנים מ-LEAD_RETENTION_DAYS נמחקים. ברירת מחדל: שנתיים */
+export async function purgeOldLeads(days = Number(process.env.LEAD_RETENTION_DAYS || 730)): Promise<number> {
+  if (!Number.isFinite(days) || days < 30) days = 730;
+  const db = await getDb();
+  const r = await db.query<{ id: string }>("delete from leads where created_at < now() - make_interval(days => $1::int) returning id", [Math.round(days)]);
+  return r.length;
+}

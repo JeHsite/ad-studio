@@ -121,7 +121,16 @@ export async function uploadMedia(data: Uint8Array, mime: string, filename = "im
   return r.id;
 }
 
-export async function sendImage(to: string, data: Uint8Array, mime: string, caption?: string) {
+/** וואטסאפ מקבל תמונות עד 5MB: גדולה מזה מוקטנת ל-JPEG */
+const WA_IMAGE_MAX = 4_900_000;
+async function fitImage(data: Uint8Array, mime: string) {
+  if (data.byteLength <= WA_IMAGE_MAX && /^image\/(png|jpeg)$/.test(mime)) return { data, mime };
+  const { normalizeImage } = await import("../render/server");
+  return normalizeImage(data, mime, 2160);
+}
+
+export async function sendImage(to: string, data0: Uint8Array, mime0: string, caption?: string) {
+  const { data, mime } = await fitImage(data0, mime0);
   const id = await uploadMedia(data, mime);
   await send(to, { type: "image", image: { id, caption: caption?.slice(0, 1024) } });
 }
@@ -133,7 +142,8 @@ export async function sendVideo(to: string, data: Uint8Array, caption?: string) 
 
 /** עד 3 כפתורי תשובה; כותרת כל כפתור עד 20 תווים */
 export async function sendButtons(to: string, body: string, buttons: { id: string; title: string }[], image?: { data: Uint8Array; mime: string }) {
-  const header = image ? { type: "image", image: { id: await uploadMedia(image.data, image.mime) } } : undefined;
+  const fitted = image ? await fitImage(image.data, image.mime) : undefined;
+  const header = fitted ? { type: "image", image: { id: await uploadMedia(fitted.data, fitted.mime) } } : undefined;
   await send(to, {
     type: "interactive",
     interactive: {
@@ -199,8 +209,8 @@ export async function markReadTyping(messageId: string) {
 export const MAX_MEDIA_BYTES = 16_000_000;
 
 export async function downloadMedia(mediaId: string): Promise<{ data: Uint8Array; mime: string }> {
-  const meta = await graph<{ url: string; mime_type: string; file_size?: number }>(`/${mediaId}`, { method: "GET" });
-  if (meta.file_size && meta.file_size > MAX_MEDIA_BYTES) throw new Error(`הקובץ גדול מדי (${Math.round(meta.file_size / 1e6)}MB). אפשר לשלוח עד 16MB`);
+  const meta = await graph<{ url: string; mime_type: string; file_size?: number | string }>(`/${mediaId}?phone_number_id=${process.env.WHATSAPP_PHONE_NUMBER_ID}`, { method: "GET" });
+  if (meta.file_size && Number(meta.file_size) > MAX_MEDIA_BYTES) throw new Error(`הקובץ גדול מדי (${Math.round(Number(meta.file_size) / 1e6)}MB). אפשר לשלוח עד 16MB`);
   const res = await fetch(meta.url, { headers: { Authorization: `Bearer ${process.env.WHATSAPP_TOKEN}` }, signal: AbortSignal.timeout(30000) });
   if (!res.ok) throw new Error(`הורדת מדיה מוואטסאפ נכשלה (${res.status})`);
   const { readCapped } = await import("../safeFetch");

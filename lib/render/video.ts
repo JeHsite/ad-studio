@@ -31,7 +31,7 @@ const H = 1280;
 const FPS = 25;
 const FADE = 0.45; // שניות של מעבר בין סצנות
 
-function ffmpegPath(): string {
+export function ffmpegPath(): string {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const p: string = require("@ffmpeg-installer/ffmpeg").path;
   try {

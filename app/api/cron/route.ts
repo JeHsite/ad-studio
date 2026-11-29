@@ -3,6 +3,7 @@ import {
   runAnomalyChecks,
   runContentNudges,
   runLeadFollowups,
+  runLeadRetention,
   runMonthlyReports,
   runReminders,
   runScheduledPosts,
@@ -23,7 +24,7 @@ export async function GET(req: Request) {
   // כל עבודה רצה בנפרד, כך שתקלה באחת לא עוצרת את האחרות
   const jobs: Record<string, (() => Promise<Record<string, number>>)[]> = {
     reminders: [() => runReminders()],
-    daily: [() => runReminders(), runScheduledPosts, runLeadFollowups, runAnomalyChecks, runAdReviewChecks, runMonthlyReports],
+    daily: [() => runReminders(), runScheduledPosts, runLeadFollowups, runAnomalyChecks, runAdReviewChecks, runMonthlyReports, runLeadRetention],
     weekly: [runWeeklyReports, runContentNudges],
   };
   const result: Record<string, unknown> = {};

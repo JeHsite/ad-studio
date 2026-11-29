@@ -72,3 +72,15 @@ test("כפתור 'עצור עכשיו' מההתראה עוצר בקוד", async 
   const work = await repo.workSummary(b.id, new Date(Date.now() - 3600000).toISOString());
   assert.equal(work.paused, 1, "נרשם ביומן הפעילות לדוח השבועי");
 });
+
+test("מדיניות שמירה: לידים ישנים נמחקים, חדשים נשארים", async () => {
+  const repo = await import("../lib/db/repo");
+  const { getDb } = await import("../lib/db/client");
+  const b = await repo.createBusiness({ name: "בדיקת שמירה", owner_phones: ["0507777777"] });
+  const old = await repo.saveLead(b.id, "meta", { full_name: "ישן" });
+  const fresh = await repo.saveLead(b.id, "meta", { full_name: "חדש" });
+  await (await getDb()).query("update leads set created_at = now() - interval '800 days' where id = $1", [old.id]);
+  assert.equal(await repo.purgeOldLeads(730), 1);
+  const left = await (await getDb()).query<{ id: string }>("select id from leads where business_id = $1", [b.id]);
+  assert.deepEqual(left.map((l) => l.id), [fresh.id]);
+});

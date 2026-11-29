@@ -120,7 +120,11 @@ test("מעקב עד הסגירה: שאלה יזומה עם כפתורים, לח�
   const updated = await repo.updateLead(lead.id, b.id, { deal_value: 2500 });
   const ev = buildConversionEvent(updated!, "won");
   assert.equal(ev.event_name, "Purchase");
-  assert.equal(ev.user_data.lead_id, 1234567890);
+  assert.equal(ev.user_data.lead_id, "1234567890");
+  const { serializeEvents, intlPhone } = await import("../lib/meta/capi");
+  assert.match(serializeEvents([{ ...ev, user_data: { lead_id: "12345678901234567" } }]), /"lead_id":12345678901234567[,}]/, "מזהה 17 ספרות בלי עיגול");
+  assert.equal(intlPhone("03-1234567"), "97231234567");
+  assert.equal(intlPhone("+972 50-123-4567"), "972501234567");
   assert.match(String((ev.user_data.ph as string[])[0]), /^[a-f0-9]{64}$/, "טלפון מגובב");
   assert.deepEqual(ev.custom_data, { event_source: "crm", lead_event_source: "marketing-agent", value: 2500, currency: "ILS" });
   const stats = await repo.leadStats(b.id, new Date(Date.now() - 7 * 86400000).toISOString());

@@ -35,6 +35,16 @@ const OBJECTIVE: Record<CampaignDraft["destination"], string> = {
 const act = (id: string) => (id.startsWith("act_") ? id : `act_${id}`);
 
 /**
+ * עם Advantage+ audience, Meta מקבלת age_min בין 18 ל-25 בלבד ו-age_max קבוע 65 (אחרת שגיאה).
+ * הטווח שבעל העסק ביקש נשלח כהצעה ב-age_range, ו-Meta מרחיבה ממנו כשזה משתלם.
+ */
+export function advantageAges(min: number, max: number) {
+  const lo = Math.max(18, Math.min(65, Math.round(min || 18)));
+  const hi = Math.max(lo, Math.min(65, Math.round(max || 65)));
+  return { age_min: Math.min(lo, 25), age_max: 65, age_range: [lo, hi] as [number, number] };
+}
+
+/**
  * התקציב נשלח ביחידות של מטבע החשבון. החשבון חייב להיות בשקלים, אחרת 50 ₪ היו הופכים ל-50$.
  */
 const currencyCache = new Map<string, string>();
@@ -79,10 +89,12 @@ async function createLeadForm(ids: MetaIds, draft: CampaignDraft): Promise<strin
     token: await pageToken(ids.page_id),
     params: {
       name: `${draft.name} · טופס`,
-      locale: "he_IL",
-      questions: [{ type: "FULL_NAME" }, { type: "PHONE" }],
-      privacy_policy: { url: draft.privacy_url },
-      thank_you_page: { title: "תודה!", body: "נחזור אליך בהקדם", button_type: "VIEW_WEBSITE", website_url: draft.link ?? draft.privacy_url },
+      locale: "HE_IL",
+      questions: [{ type: "FULL_NAME", key: "full_name" }, { type: "PHONE", key: "phone" }],
+      privacy_policy: { url: draft.privacy_url, link_text: "מדיניות פרטיות" },
+      thank_you_page: draft.link
+        ? { title: "תודה!", body: "נחזור אליך בהקדם", button_type: "VIEW_WEBSITE", button_text: "לאתר שלנו", website_url: draft.link }
+        : { title: "תודה!", body: "נחזור אליך בהקדם", button_type: "NONE" },
     },
   });
   return r.id;
@@ -117,8 +129,7 @@ export async function launchCampaign(ids: MetaIds, draft: CampaignDraft, media: 
     geo_locations: draft.geo.cities?.length
       ? { cities: draft.geo.cities.map((c) => ({ key: c.key, radius: c.radius_km ?? 15, distance_unit: "kilometer" })) }
       : { countries: draft.geo.countries?.length ? draft.geo.countries : ["IL"] },
-    age_min: draft.age_min,
-    age_max: draft.age_max,
+    ...advantageAges(draft.age_min, draft.age_max),
     targeting_automation: { advantage_audience: 1 },
   };
   if (draft.genders?.length === 1) targeting.genders = [draft.genders[0] === "male" ? 1 : 2];
@@ -170,7 +181,9 @@ export async function launchCampaign(ids: MetaIds, draft: CampaignDraft, media: 
                   title: draft.headline,
                   link_description: draft.description,
                   call_to_action:
-                    draft.destination === "website" ? { ...cta, value: { link: draft.link } } : cta,
+                    draft.destination === "whatsapp"
+                      ? { ...cta, value: { app_destination: "WHATSAPP", link: "https://api.whatsapp.com/send" } }
+                      : cta,
                 },
               }),
         },

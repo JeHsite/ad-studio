@@ -139,3 +139,10 @@ ul.clean li { margin: 3px 0; }
   body { background: #fff; color: #111; }
   .card, .kpi { break-inside: avoid; box-shadow: none; }
 }
+
+/* ---------- דפים משפטיים ---------- */
+.legal h2 { font-size: 19px; margin: 26px 0 8px; }
+.legal li { margin: 4px 0; }
+.progress { height: 10px; border-radius: 999px; background: var(--line); overflow: hidden; margin: 6px 0 12px; }
+.progress span { display: block; height: 100%; background: var(--good); border-radius: 999px; }
+table.t.setup code { font-size: 13px; }

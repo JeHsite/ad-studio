@@ -175,6 +175,11 @@ export async function runLeadFollowups() {
   return { lead_followups: asked, followup_errors: errors.length };
 }
 
+/** מחיקת לידים ישנים לפי מדיניות השמירה */
+export async function runLeadRetention() {
+  return { leads_purged: await repo.purgeOldLeads() };
+}
+
 /** מפרסם פוסטים מאושרים שהגיע יומם. תפיסה אטומית לפני פרסום, כדי שקרון כפול לא יפרסם פעמיים */
 export async function runScheduledPosts() {
   let published = 0;

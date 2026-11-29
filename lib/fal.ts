@@ -14,6 +14,9 @@ const SIZES: Record<Aspect, { width: number; height: number }> = {
   "1:1": { width: 1080, height: 1080 },
 };
 
+/** מודל העריכה מקבל רק יחסים מסוימים (אין 4:5): לוקחים את הקרוב, והמנוע חותך למידה בעיצוב */
+const KONTEXT_ASPECT: Record<Aspect, string> = { "9:16": "9:16", "4:5": "3:4", "1:1": "1:1" };
+
 const T2I_MODEL = () => process.env.FAL_T2I_MODEL || "fal-ai/flux/dev";
 const EDIT_MODEL = () => process.env.FAL_EDIT_MODEL || "fal-ai/flux-pro/kontext";
 
@@ -57,7 +60,7 @@ export async function generateImage(opts: {
     const img = await callFal(model, {
       prompt: `${prompt} Keep the product itself exactly as in the reference photo: same shape, metal color, stones and proportions.${guard}`,
       image_url: referenceImageUrl,
-      aspect_ratio: aspect,
+      aspect_ratio: KONTEXT_ASPECT[aspect],
       num_images: 1,
       output_format: "jpeg",
     });

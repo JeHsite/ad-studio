@@ -49,6 +49,7 @@ export function BusinessList({ agentName, status }: { agentName: string; status:
         <h1>{agentName}</h1>
         <span>מנהלת השיווק בוואטסאפ · דשבורד סוכנות</span>
         <nav style={{ marginInlineStart: "auto" }} className="row small">
+          <Link href="/dashboard/setup">הגדרות</Link>
           <Link href="/studio">סטודיו קמפיינים</Link>
         </nav>
       </header>
@@ -63,6 +64,7 @@ export function BusinessList({ agentName, status }: { agentName: string; status:
           ))}
         </div>
         <p className="small muted" style={{ marginBottom: 0 }}>
+          <Link href="/dashboard/setup">מה עוד חסר ואיך מגדירים ←</Link>{" "}
           עד שמגדירים מפתחות אפשר לעבוד בסימולטור. בלי טוקן של Meta, קמפיינים ופוסטים רצים במצב הדגמה ולא עולים באמת.
           {!status.find((s) => s.label === "מסד נתונים")?.ok && " ⚠️ בלי DATABASE_URL הנתונים זמניים ונמחקים."}
         </p>
