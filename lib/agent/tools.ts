@@ -7,7 +7,16 @@ import { metaLive } from "../meta/client";
 import { formatLead } from "../meta/leads";
 import { analyzeSite } from "../scrape";
 import { approvalButtons, describeAction, notifyTeam } from "./approvals";
-import { buildAd } from "./creative";
+import { buildAd, buildReel } from "./creative";
+import { setLeadStatus } from "./leads";
+import { searchAdLibrary } from "../meta/adlibrary";
+
+/** כלים שזמינים רק בחבילה שכוללת את היכולת */
+export const PACKAGE_GATED_TOOLS: Record<string, "video" | "competitors" | "content_calendar"> = {
+  create_video_ad: "video",
+  competitor_research: "competitors",
+  plan_content_week: "content_calendar",
+};
 
 export interface ToolContext {
   business: repo.Business;
@@ -175,7 +184,7 @@ export function makeTools(ctx: ToolContext) {
         headline: z.string(),
         description: z.string().optional(),
         cta: z.string().describe("SHOP_NOW / LEARN_MORE / SIGN_UP / CONTACT_US / BOOK_TRAVEL"),
-        image_asset_ids: z.array(z.string()).min(1),
+        image_asset_ids: z.array(z.string()).min(1).describe("מזהי מודעות: תמונות מ-create_ad_image ו/או סרטונים מ-create_video_ad. מודעה לכל נכס"),
         privacy_url: z.string().optional(),
       }),
       run: async (input) => {
@@ -208,7 +217,9 @@ export function makeTools(ctx: ToolContext) {
         const action = await repo.createPending(b().id, "campaign_launch", draft as unknown as Record<string, unknown>);
         const connected = metaLive() && b().meta.ad_account_id && b().meta.page_id;
         const note = connected ? "" : "\n\n🧪 (חשבון המודעות עוד לא מחובר: אישור יריץ הדגמה בלבד)";
-        await ctx.out.buttons(`הקמפיין מוכן לאישור:\n\n${describeAction(action)}${note}`, approvalButtons(action.id), input.image_asset_ids[0]);
+        const first = await repo.getAsset(input.image_asset_ids[0]);
+        const headerId = first?.mime.startsWith("video/") ? (first.meta.poster_asset_id as string | undefined) : input.image_asset_ids[0];
+        await ctx.out.buttons(`הקמפיין מוכן לאישור:\n\n${describeAction(action)}${note}`, approvalButtons(action.id), headerId);
         return json({ action_id: action.id, status: "waiting_for_owner_approval" });
       },
     }),
@@ -227,7 +238,20 @@ export function makeTools(ctx: ToolContext) {
       run: async ({ campaign_id, period }) => {
         const c = await repo.getCampaign(campaign_id);
         if (!c || c.business_id !== b().id) return "קמפיין לא נמצא";
-        return json({ name: c.name, status: c.status, daily_budget: c.daily_budget, ...(await campaignInsights(c.meta_campaign_id ?? "demo_", period)) });
+        const stats = await campaignInsights(c.meta_campaign_id ?? "demo_", period);
+        const days = { today: 1, yesterday: 2, last_7d: 7, last_30d: 30 }[period];
+        const deals = await repo.leadStats(b().id, new Date(Date.now() - days * 86400000).toISOString());
+        return json({
+          name: c.name,
+          status: c.status,
+          daily_budget: c.daily_budget,
+          ...stats,
+          leads_in_period: deals.total,
+          deals_won: deals.won,
+          revenue_ils: deals.revenue,
+          cost_per_deal_ils: deals.won && stats.spend ? Math.round(stats.spend / deals.won) : null,
+          roas: stats.spend && deals.revenue ? Math.round((deals.revenue / stats.spend) * 100) / 100 : null,
+        });
       },
     }),
 
@@ -304,7 +328,104 @@ export function makeTools(ctx: ToolContext) {
       inputSchema: z.object({ days: z.number().int().min(1).max(90) }),
       run: async ({ days }) => {
         const leads = await repo.listLeads(b().id, new Date(Date.now() - days * 86400000).toISOString());
-        return leads.length ? leads.map((l) => `${l.created_at.slice(0, 16).replace("T", " ")}\n${formatLead(l.data)}`).join("\n\n") : "אין לידים בתקופה הזו";
+        const he = { new: "חדש", open: "בטיפול", won: "סגר", lost: "לא סגר" };
+        return leads.length
+          ? leads.map((l) => `${l.id} · ${l.created_at.slice(0, 16).replace("T", " ")} · ${he[l.status]}${l.deal_value ? ` · ${l.deal_value} ₪` : ""}\n${formatLead(l.data)}`).join("\n\n")
+          : "אין לידים בתקופה הזו";
+      },
+    }),
+
+    betaZodTool({
+      name: "update_lead",
+      description: "מעדכן אם ליד סגר עסקה (won), לא סגר (lost) או עדיין בטיפול (open), כולל סכום העסקה. סגירה נשלחת ל-Meta כדי לשפר את איכות הלידים.",
+      inputSchema: z.object({ lead_id: z.string(), status: z.enum(["won", "lost", "open"]), deal_value_ils: z.number().nonnegative().optional() }),
+      run: async ({ lead_id, status, deal_value_ils }) => {
+        const { lead, capi } = await setLeadStatus(b(), lead_id, status, deal_value_ils);
+        if (!lead) return "ליד לא נמצא";
+        return json({ updated: true, status: lead.status, deal_value: lead.deal_value, sent_to_meta: capi.sent, meta_note: capi.reason });
+      },
+    }),
+
+    betaZodTool({
+      name: "add_lead",
+      description: "רושם ליד שהגיע מחוץ לטפסים של Meta (וואטסאפ, טלפון, הודעה בפייסבוק), כדי שייכלל במעקב הסגירות ובדוחות.",
+      inputSchema: z.object({
+        name: z.string(),
+        phone: z.string().optional(),
+        source: z.string().describe("מאיפה הגיע: whatsapp / phone / instagram_dm / facebook_dm / referral / other"),
+        note: z.string().optional(),
+        status: z.enum(["new", "open", "won", "lost"]).optional(),
+        deal_value_ils: z.number().nonnegative().optional(),
+      }),
+      run: async (input) => {
+        const lead = await repo.saveLead(b().id, input.source, { full_name: input.name, phone_number: input.phone, note: input.note });
+        if (input.status && input.status !== "new") await setLeadStatus(b(), lead.id, input.status, input.deal_value_ils);
+        return json({ lead_id: lead.id });
+      },
+    }),
+
+    betaZodTool({
+      name: "create_video_ad",
+      description:
+        "מייצר סרטון מודעה אנכי (רילס/סטורי/טיקטוק, 8-12 שניות) מתמונות המוצר עם טקסט עברי, ושולח לבעל העסק. סצנה לכל תמונה: הראשונה היא ההוק, האחרונה עם כפתור והצעה. 2-4 סצנות.",
+      inputSchema: z.object({
+        scenes: z
+          .array(z.object({ headline: z.string().describe("עד 6 מילים"), subline: z.string().optional(), image_asset_id: z.string().optional(), image_url: z.string().optional() }))
+          .min(2)
+          .max(4),
+        cta: z.string().describe("טקסט כפתור בסצנה האחרונה, עד 3 מילים"),
+        badge: z.string().optional(),
+        font: z.enum(["Heebo", "Frank Ruhl Libre"]).optional(),
+        caption: z.string().optional(),
+      }),
+      run: async (input) => {
+        const hits = forbiddenHits(b(), ...input.scenes.flatMap((x) => [x.headline, x.subline]), input.badge);
+        if (hits.length) return `לא נוצר: מילים אסורות מתיק העסק: ${hits.join(", ")}`;
+        const r = await buildReel(b(), input);
+        await ctx.out.video(r.videoAssetId, input.caption);
+        return json({ asset_id: r.videoAssetId, seconds: r.seconds, sent_to_owner: true, note: "אפשר להשתמש ב-asset_id הזה ב-draft_campaign" });
+      },
+    }),
+
+    betaZodTool({
+      name: "competitor_research",
+      description:
+        "מחפש מודעות פעילות של מתחרים בספריית המודעות של Meta ומחזיר קישור לצפייה. בישראל ה-API לעיתים לא מחזיר תוצאות, אז השלם גם ב-web_search ובקריאת אתרי המתחרים (fetch_page).",
+      inputSchema: z.object({ search_terms: z.string().describe("שם מתחרה או קטגוריה, למשל 'תכשיטי כסף'") }),
+      run: async ({ search_terms }) => json(await searchAdLibrary(search_terms)),
+    }),
+
+    betaZodTool({
+      name: "plan_content_week",
+      description:
+        "שומר לוח תוכן שבועי (3-7 פוסטים) ושולח לבעל העסק אישור אחד לכל השבוע. קודם מעצבים תמונה לכל פוסט עם create_ad_image (1:1 או 4:5). כל פוסט מאושר מתפרסם בבוקר היום שלו.",
+      inputSchema: z.object({
+        posts: z
+          .array(
+            z.object({
+              date: z.string().describe("YYYY-MM-DD"),
+              text: z.string(),
+              image_asset_id: z.string().optional(),
+              platforms: z.array(z.enum(["facebook", "instagram"])).min(1),
+            }),
+          )
+          .min(1)
+          .max(7),
+      }),
+      run: async ({ posts }) => {
+        for (const p of posts) {
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(p.date)) return `תאריך לא תקין: ${p.date}`;
+          if (p.platforms.includes("instagram") && !p.image_asset_id) return `פוסט ל-${p.date}: באינסטגרם חובה תמונה`;
+          const hits = forbiddenHits(b(), p.text);
+          if (hits.length) return `פוסט ל-${p.date} מכיל מילים אסורות: ${hits.join(", ")}`;
+        }
+        const created = [];
+        for (const p of posts) created.push(await repo.createScheduledPost(b().id, { scheduled_for: p.date, text: p.text, asset_id: p.image_asset_id, platforms: p.platforms }));
+        const days = ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ש׳"];
+        const summary = created.map((p) => `• יום ${days[new Date(p.scheduled_for + "T12:00:00Z").getUTCDay()]} ${p.scheduled_for.slice(5).split("-").reverse().join("/")}: ${p.text.split("\n")[0].slice(0, 60)}${p.asset_id ? " 🖼️" : ""}`);
+        const action = await repo.createPending(b().id, "content_week", { post_ids: created.map((p) => p.id), summary });
+        await ctx.out.buttons(describeAction(action), approvalButtons(action.id, "✅ אשר את השבוע"));
+        return json({ action_id: action.id, posts: created.length, status: "waiting_for_owner_approval" });
       },
     }),
 

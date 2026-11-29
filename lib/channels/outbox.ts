@@ -41,6 +41,14 @@ export class Outbox {
     }
   }
 
+  async video(assetId: string, caption?: string) {
+    await this.log(caption ?? "", { video_asset_id: assetId });
+    if (this.live) {
+      const a = await getAsset(assetId);
+      if (a) await wa.sendVideo(this.recipient!, a.data, caption);
+    }
+  }
+
   async buttons(body: string, buttons: { id: string; title: string }[], imageAssetId?: string) {
     await this.log(body, { buttons, image_asset_id: imageAssetId });
     if (this.live) {

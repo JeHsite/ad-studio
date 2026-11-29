@@ -48,6 +48,8 @@ export async function buildAd(business: repo.Business, req: AdRequest): Promise<
     const res = await fetch(img.url, { signal: AbortSignal.timeout(60000) });
     base = new Uint8Array(await res.arrayBuffer());
     usedAi = true;
+    const { recordFalUsage } = await import("../usage");
+    await recordFalUsage(business.id, "image");
   }
 
   const png = renderAdPng({
@@ -66,4 +68,47 @@ export async function buildAd(business: repo.Business, req: AdRequest): Promise<
     ai: usedAi,
   });
   return { assetId, usedAi };
+}
+
+export interface ReelRequest {
+  scenes: { headline: string; subline?: string; image_asset_id?: string; image_url?: string }[];
+  cta: string;
+  badge?: string;
+  font?: "Heebo" | "Frank Ruhl Libre";
+}
+
+async function loadBase(business: repo.Business, s: { image_asset_id?: string; image_url?: string }): Promise<Uint8Array | null> {
+  if (s.image_asset_id) {
+    const a = await repo.getAsset(s.image_asset_id);
+    if (!a || a.business_id !== business.id) throw new Error("התמונה לא נמצאה בתיק העסק");
+    if (a.mime.startsWith("video/")) throw new Error("סצנה צריכה תמונה, לא סרטון");
+    return a.data;
+  }
+  if (s.image_url) {
+    const { safeFetch } = await import("../safeFetch");
+    const res = await safeFetch(s.image_url);
+    if (!res.ok) throw new Error(`לא הצלחתי להוריד את התמונה (${res.status})`);
+    return new Uint8Array(await res.arrayBuffer());
+  }
+  return null;
+}
+
+/** סרטון רילס: סצנה לכל תמונה, הסצנה האחרונה עם כפתור והצעה. מחזיר מזהה נכס וידאו (ופוסטר) */
+export async function buildReel(business: repo.Business, req: ReelRequest): Promise<{ videoAssetId: string; posterAssetId: string; seconds: number }> {
+  const { renderReel } = await import("../render/video");
+  const n = req.scenes.length;
+  const scenes = [];
+  for (const [i, s] of req.scenes.entries()) {
+    const data = await loadBase(business, s);
+    const last = i === n - 1;
+    scenes.push({
+      image: data ? await loadImageFrom(data) : null,
+      template: (i === 0 ? "minimal" : last ? "card" : "gradient") as Template,
+      overlay: { headline: s.headline, subline: s.subline ?? "", cta: last ? req.cta : "", badge: last ? req.badge ?? "" : "" },
+    });
+  }
+  const { mp4, poster, seconds } = await renderReel({ scenes, color: business.profile.brand_color ?? "#1f3a33", brand: business.name, font: req.font });
+  const posterAssetId = await repo.saveAsset(business.id, "poster", "image/png", new Uint8Array(poster), {});
+  const videoAssetId = await repo.saveAsset(business.id, "video", "video/mp4", new Uint8Array(mp4), { seconds, scenes: n, poster_asset_id: posterAssetId, headline: req.scenes[0]?.headline });
+  return { videoAssetId, posterAssetId, seconds };
 }

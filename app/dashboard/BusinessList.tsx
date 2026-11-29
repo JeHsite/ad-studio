@@ -12,10 +12,17 @@ interface Status {
 
 export function BusinessList({ agentName, status }: { agentName: string; status: Status[] }) {
   const [list, setList] = useState<Business[] | null>(null);
+  const [usage, setUsage] = useState<Record<string, number>>({});
   const [form, setForm] = useState({ name: "", phone: "", website: "" });
   const [error, setError] = useState<string | null>(null);
 
-  const load = () => fetch("/api/admin/businesses").then((r) => r.json()).then(setList);
+  const load = () =>
+    fetch("/api/admin/businesses")
+      .then((r) => r.json())
+      .then((d: { businesses: Business[]; usage_usd: Record<string, number> }) => {
+        setList(d.businesses);
+        setUsage(d.usage_usd);
+      });
   useEffect(() => {
     load();
   }, []);
@@ -92,7 +99,9 @@ export function BusinessList({ agentName, status }: { agentName: string; status:
               <tr>
                 <th>עסק</th>
                 <th>וואטסאפ</th>
+                <th>חבילה</th>
                 <th>Meta</th>
+                <th>עלות החודש</th>
                 <th>הודעה אחרונה</th>
               </tr>
             </thead>
@@ -103,7 +112,9 @@ export function BusinessList({ agentName, status }: { agentName: string; status:
                     <Link href={`/dashboard/${b.id}`}>{b.name}</Link>
                   </td>
                   <td dir="ltr" style={{ textAlign: "right" }}>{b.owner_phones.join(", ") || "—"}</td>
+                  <td><span className="chip">{b.settings.package === "premium" ? "פרימיום" : "בסיסית"}</span></td>
                   <td>{b.meta.ad_account_id ? <span className="chip ok">מחובר</span> : <span className="chip">לא מחובר</span>}</td>
+                  <td>₪{((usage[b.id] ?? 0) * 3.7).toFixed(2)}</td>
                   <td className="small muted">{b.last_inbound_at ? new Date(b.last_inbound_at).toLocaleString("he-IL") : "—"}</td>
                 </tr>
               ))}

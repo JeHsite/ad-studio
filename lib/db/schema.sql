@@ -85,3 +85,40 @@ create table if not exists processed_events (
   id text primary key,
   created_at timestamptz not null default now()
 );
+
+-- ===== שדרוג: מעקב עלויות =====
+create table if not exists usage_events (
+  id bigserial primary key,
+  business_id text not null references businesses(id) on delete cascade,
+  kind text not null,                 -- agent_turn | image | transcribe | video
+  model text,
+  input_tokens integer not null default 0,
+  output_tokens integer not null default 0,
+  cache_read_tokens integer not null default 0,
+  cache_write_tokens integer not null default 0,
+  web_searches integer not null default 0,
+  cost_usd numeric(10,5) not null default 0,
+  created_at timestamptz not null default now()
+);
+create index if not exists usage_business_idx on usage_events (business_id, created_at);
+
+-- ===== שדרוג: מעקב עד הסגירה =====
+alter table leads add column if not exists status text not null default 'new';   -- new | open | won | lost
+alter table leads add column if not exists deal_value numeric;
+alter table leads add column if not exists closed_at timestamptz;
+alter table leads add column if not exists followup_sent_at timestamptz;
+alter table leads add column if not exists capi_sent boolean not null default false;
+
+-- ===== שדרוג: לוח תוכן =====
+create table if not exists scheduled_posts (
+  id text primary key,
+  business_id text not null references businesses(id) on delete cascade,
+  scheduled_for date not null,
+  text text not null,
+  asset_id text,
+  platforms text[] not null default '{facebook}',
+  status text not null default 'draft' check (status in ('draft', 'approved', 'published', 'failed', 'cancelled')),
+  result jsonb,
+  created_at timestamptz not null default now()
+);
+create index if not exists scheduled_posts_due_idx on scheduled_posts (status, scheduled_for);

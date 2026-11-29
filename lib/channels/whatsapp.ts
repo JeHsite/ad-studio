@@ -126,6 +126,11 @@ export async function sendImage(to: string, data: Uint8Array, mime: string, capt
   await send(to, { type: "image", image: { id, caption: caption?.slice(0, 1024) } });
 }
 
+export async function sendVideo(to: string, data: Uint8Array, caption?: string) {
+  const id = await uploadMedia(data, "video/mp4", "video.mp4");
+  await send(to, { type: "video", video: { id, caption: caption?.slice(0, 1024) } });
+}
+
 /** עד 3 כפתורי תשובה; כותרת כל כפתור עד 20 תווים */
 export async function sendButtons(to: string, body: string, buttons: { id: string; title: string }[], image?: { data: Uint8Array; mime: string }) {
   const header = image ? { type: "image", image: { id: await uploadMedia(image.data, image.mime) } } : undefined;

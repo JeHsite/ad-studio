@@ -1,4 +1,4 @@
-import { runAnomalyChecks, runReminders, runWeeklyReports } from "@/lib/agent/proactive";
+import { runAnomalyChecks, runContentNudges, runLeadFollowups, runReminders, runScheduledPosts, runWeeklyReports } from "@/lib/agent/proactive";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -11,7 +11,19 @@ export async function GET(req: Request) {
   const secret = process.env.CRON_SECRET;
   if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) return new Response("unauthorized", { status: 401 });
   const job = new URL(req.url).searchParams.get("job") ?? "reminders";
-  const result =
-    job === "weekly" ? await runWeeklyReports() : job === "daily" ? { ...(await runAnomalyChecks()), ...(await runReminders()) } : await runReminders();
+  // כל עבודה רצה בנפרד, כך שתקלה באחת לא עוצרת את האחרות
+  const jobs: Record<string, (() => Promise<Record<string, number>>)[]> = {
+    reminders: [runReminders],
+    daily: [runReminders, runScheduledPosts, runLeadFollowups, runAnomalyChecks],
+    weekly: [runWeeklyReports, runContentNudges],
+  };
+  const result: Record<string, unknown> = {};
+  for (const fn of jobs[job] ?? jobs.reminders) {
+    try {
+      Object.assign(result, await fn());
+    } catch (e) {
+      result[`${fn.name}_error`] = e instanceof Error ? e.message : String(e);
+    }
+  }
   return Response.json({ job, ...result });
 }

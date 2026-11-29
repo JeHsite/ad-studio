@@ -42,6 +42,18 @@ export async function uploadAdImage(ids: MetaIds, png: Uint8Array): Promise<stri
   return Object.values(r.images)[0].hash;
 }
 
+/** סרטון למודעה: העלאה לחשבון המודעות, מחזיר video_id */
+export async function uploadAdVideo(ids: MetaIds, mp4: Uint8Array, title: string): Promise<string> {
+  if (!metaLive()) return demoId("video");
+  const form = new FormData();
+  form.append("title", title);
+  form.append("source", new Blob([Buffer.from(mp4)], { type: "video/mp4" }), "ad.mp4");
+  const r = await graph<{ id: string }>(`/${act(ids.ad_account_id)}/advideos`, { method: "POST", form });
+  return r.id;
+}
+
+export type CreativeMedia = { kind: "image"; hash: string } | { kind: "video"; video_id: string; thumb_hash: string };
+
 async function createLeadForm(ids: MetaIds, draft: CampaignDraft): Promise<string> {
   if (!draft.privacy_url) throw new Error("לטופס לידים חובה קישור למדיניות פרטיות");
   const { pageToken } = await import("./client");
@@ -63,9 +75,9 @@ async function createLeadForm(ids: MetaIds, draft: CampaignDraft): Promise<strin
  * יוצר קמפיין מלא (קמפיין → קבוצת מודעות → קריאייטיב → מודעה לכל תמונה) ומפעיל אותו.
  * נקרא רק אחרי אישור מפורש של בעל העסק.
  */
-export async function launchCampaign(ids: MetaIds, draft: CampaignDraft, imageHashes: string[]) {
+export async function launchCampaign(ids: MetaIds, draft: CampaignDraft, media: CreativeMedia[]) {
   if (!metaLive()) {
-    return { demo: true, campaign_id: demoId("campaign"), adset_id: demoId("adset"), ad_ids: imageHashes.map(() => demoId("ad")) };
+    return { demo: true, campaign_id: demoId("campaign"), adset_id: demoId("adset"), ad_ids: media.map(() => demoId("ad")) };
   }
   const account = act(ids.ad_account_id);
   const objective = OBJECTIVE[draft.destination];
@@ -107,7 +119,7 @@ export async function launchCampaign(ids: MetaIds, draft: CampaignDraft, imageHa
 
   const formId = draft.destination === "lead_form" ? await createLeadForm(ids, draft) : undefined;
   const ad_ids: string[] = [];
-  for (const [i, hash] of imageHashes.entries()) {
+  for (const [i, m] of media.entries()) {
     const cta =
       draft.destination === "whatsapp"
         ? { type: "WHATSAPP_MESSAGE", value: { app_destination: "WHATSAPP" } }
@@ -121,14 +133,28 @@ export async function launchCampaign(ids: MetaIds, draft: CampaignDraft, imageHa
         object_story_spec: {
           page_id: ids.page_id,
           ...(ids.ig_user_id ? { instagram_user_id: ids.ig_user_id } : {}),
-          link_data: {
-            image_hash: hash,
-            link: draft.destination === "whatsapp" ? "https://api.whatsapp.com/send" : draft.link ?? draft.privacy_url,
-            message: draft.primary_text,
-            name: draft.headline,
-            description: draft.description,
-            call_to_action: cta,
-          },
+          ...(m.kind === "image"
+            ? {
+                link_data: {
+                  image_hash: m.hash,
+                  link: draft.destination === "whatsapp" ? "https://api.whatsapp.com/send" : draft.link ?? draft.privacy_url,
+                  message: draft.primary_text,
+                  name: draft.headline,
+                  description: draft.description,
+                  call_to_action: cta,
+                },
+              }
+            : {
+                video_data: {
+                  video_id: m.video_id,
+                  image_hash: m.thumb_hash,
+                  message: draft.primary_text,
+                  title: draft.headline,
+                  link_description: draft.description,
+                  call_to_action:
+                    draft.destination === "website" ? { ...cta, value: { link: draft.link } } : cta,
+                },
+              }),
         },
       },
     });

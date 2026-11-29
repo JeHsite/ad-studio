@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AssetInfo, Business, Campaign, ChatMessage, Lead, PendingAction, Task } from "@/lib/db/repo";
+import type { AssetInfo, Business, Campaign, ChatMessage, Lead, PendingAction, ScheduledPost, Task } from "@/lib/db/repo";
 
 interface Data {
   business: Business;
@@ -12,9 +12,13 @@ interface Data {
   leads: Lead[];
   tasks: Task[];
   assets: AssetInfo[];
+  usage: { total_usd: number; by_kind: Record<string, number>; turns: number };
+  posts: ScheduledPost[];
+  deals: { total: number; won: number; lost: number; revenue: number };
+  usd_ils: number;
 }
 
-const TABS = ["שיחה", "תיק עסק", "אישורים", "קמפיינים", "לידים", "משימות", "חיבורים"] as const;
+const TABS = ["שיחה", "תיק עסק", "אישורים", "קמפיינים", "לידים", "תוכן", "משימות", "חיבורים"] as const;
 type Tab = (typeof TABS)[number];
 
 const STATUS_HE: Record<string, string> = {
@@ -30,8 +34,14 @@ const STATUS_HE: Record<string, string> = {
   open: "פתוח",
   done: "בוצע",
   sent: "נשלח",
+  new: "חדש",
+  won: "סגר",
+  lost: "לא סגר",
+  draft: "טיוטה",
+  published: "פורסם",
+  cancelled: "בוטל",
 };
-const TYPE_HE: Record<string, string> = { campaign_launch: "הפעלת קמפיין", budget_change: "שינוי תקציב", post_publish: "פרסום פוסט" };
+const TYPE_HE: Record<string, string> = { campaign_launch: "הפעלת קמפיין", budget_change: "שינוי תקציב", post_publish: "פרסום פוסט", content_week: "לוח תוכן" };
 
 /** עיצוב בסגנון וואטסאפ: *הדגשה* */
 function waText(text: string): React.ReactNode[] {
@@ -58,7 +68,9 @@ export function BusinessView({ id, agentName }: { id: string; agentName: string 
     <main className="wrap">
       <header className="top">
         <h1>{b.name}</h1>
-        <span>{agentName} · {b.owner_phones.join(", ") || "אין מספר וואטסאפ"}</span>
+        <span>
+          {agentName} · {b.owner_phones.join(", ") || "אין מספר וואטסאפ"} · חבילה {b.settings.package === "premium" ? "פרימיום" : "בסיסית"} · עלות החודש ₪{(data.usage.total_usd * data.usd_ils).toFixed(2)} ({data.usage.turns} תורות)
+        </span>
         <nav style={{ marginInlineStart: "auto" }} className="small">
           <Link href="/dashboard">← כל הלקוחות</Link>
         </nav>
@@ -117,19 +129,20 @@ export function BusinessView({ id, agentName }: { id: string; agentName: string 
           )}
         </div>
       )}
-      {tab === "לידים" && (
+      {tab === "לידים" && <Leads data={data} onChange={load} />}
+      {tab === "תוכן" && (
         <div className="card">
-          <h2>לידים</h2>
-          {data.leads.length === 0 ? <p className="muted">אין לידים עדיין. לידים מטופסי Meta נכנסים לכאן ונשלחים לבעל העסק בוואטסאפ מיד.</p> : (
+          <h2>לוח תוכן</h2>
+          {data.posts.length === 0 ? <p className="muted">אין פוסטים מתוזמנים. בחבילת פרימיום הסוכנת מציעה לוח שבועי לאישור.</p> : (
             <table className="t">
-              <thead><tr><th>מתי</th><th>שם</th><th>טלפון</th><th>מקור</th></tr></thead>
+              <thead><tr><th>תאריך</th><th>פוסט</th><th>פלטפורמות</th><th>סטטוס</th></tr></thead>
               <tbody>
-                {data.leads.map((l) => (
-                  <tr key={l.id}>
-                    <td className="small">{fmt(l.created_at)}</td>
-                    <td>{String(l.data.full_name ?? l.data.name ?? "")}</td>
-                    <td dir="ltr" style={{ textAlign: "right" }}>{String(l.data.phone_number ?? l.data.phone ?? "")}</td>
-                    <td className="small muted">{l.source}</td>
+                {data.posts.map((p) => (
+                  <tr key={p.id}>
+                    <td className="small">{p.scheduled_for}</td>
+                    <td className="small">{p.asset_id && <img src={`/api/files/${p.asset_id}`} alt="" style={{ width: 48, height: 48, objectFit: "cover", borderRadius: 6, float: "left", marginInlineStart: 8 }} />}{p.text.slice(0, 140)}</td>
+                    <td className="small">{p.platforms.join(", ")}</td>
+                    <td><span className={`chip ${p.status === "published" ? "ok" : p.status === "failed" ? "no" : ""}`}>{STATUS_HE[p.status] ?? p.status}</span></td>
                   </tr>
                 ))}
               </tbody>
@@ -208,6 +221,7 @@ function Chat({ data, agentName, onUpdate }: { data: Data; agentName: string; on
         {msgs.map((m) => (
           <div key={m.id} className={`bubble ${m.role === "user" ? "me" : m.role === "system" ? "sys" : "agent"}`}>
             {m.extra?.image_asset_id && <img src={`/api/files/${m.extra.image_asset_id}`} alt="" />}
+            {m.extra?.video_asset_id && <video src={`/api/files/${m.extra.video_asset_id}`} controls playsInline style={{ display: "block", maxWidth: 280, borderRadius: 8, marginBottom: 6 }} />}
             {waText(m.text)}
             {m.extra?.buttons?.length ? (
               <div className="waButtons">
@@ -308,10 +322,14 @@ function BusinessFile({ data }: { data: Data }) {
         <div className="card">
           <h2>תמונות ומודעות</h2>
           <div className="products">
-            {data.assets.map((a) => (
+            {data.assets.filter((a) => a.kind !== "poster").map((a) => (
               <div className="product" key={a.id}>
-                <img src={`/api/files/${a.id}`} alt="" loading="lazy" style={{ objectFit: "contain", background: "#fff" }} />
-                <div className="small">{{ logo: "לוגו", photo: "תמונה", upload: "נשלחה", ad: "מודעה" }[a.kind] ?? a.kind}</div>
+                {a.mime.startsWith("video/") ? (
+                  <video src={`/api/files/${a.id}`} controls playsInline style={{ width: "100%", aspectRatio: "9/16", objectFit: "cover", background: "#000" }} />
+                ) : (
+                  <img src={`/api/files/${a.id}`} alt="" loading="lazy" style={{ objectFit: "contain", background: "#fff" }} />
+                )}
+                <div className="small">{{ logo: "לוגו", photo: "תמונה", upload: "נשלחה", ad: "מודעה", video: "סרטון", poster: "פוסטר" }[a.kind] ?? a.kind}</div>
               </div>
             ))}
           </div>
@@ -331,6 +349,9 @@ function Connections({ business, onSaved }: { business: Business; onSaved: () =>
     page_id: business.meta.page_id ?? "",
     ig_user_id: business.meta.ig_user_id ?? "",
     max_daily_budget: business.settings.max_daily_budget?.toString() ?? "",
+    dataset_id: business.meta.dataset_id ?? "",
+    package: business.settings.package ?? "basic",
+    monthly_cost_cap_ils: business.settings.monthly_cost_cap_ils?.toString() ?? "",
     weekly_report: business.settings.weekly_report !== false,
   });
   const [saved, setSaved] = useState(false);
@@ -343,8 +364,13 @@ function Connections({ business, onSaved }: { business: Business; onSaved: () =>
       body: JSON.stringify({
         name: f.name,
         owner_phones: f.phones.split(",").map((x) => x.trim()).filter(Boolean),
-        meta: { ad_account_id: f.ad_account_id || undefined, page_id: f.page_id || undefined, ig_user_id: f.ig_user_id || undefined },
-        settings: { max_daily_budget: f.max_daily_budget ? Number(f.max_daily_budget) : undefined, weekly_report: f.weekly_report },
+        meta: { ad_account_id: f.ad_account_id || undefined, page_id: f.page_id || undefined, ig_user_id: f.ig_user_id || undefined, dataset_id: f.dataset_id || undefined },
+        settings: {
+          max_daily_budget: f.max_daily_budget ? Number(f.max_daily_budget) : undefined,
+          weekly_report: f.weekly_report,
+          package: f.package as "basic" | "premium",
+          monthly_cost_cap_ils: f.monthly_cost_cap_ils ? Number(f.monthly_cost_cap_ils) : undefined,
+        },
       }),
     });
     setSaved(true);
@@ -370,6 +396,15 @@ function Connections({ business, onSaved }: { business: Business; onSaved: () =>
         {field("page_id", "מזהה דף פייסבוק (Page ID)")}
         {field("ig_user_id", "מזהה חשבון אינסטגרם עסקי", "אופציונלי, לפרסום פוסטים באינסטגרם")}
         {field("max_daily_budget", "תקרת תקציב יומי (₪)", "הסוכן לא יציע קמפיין מעל הסכום הזה")}
+        {field("dataset_id", "Pixel / Dataset ID", "לשליחת עסקאות שנסגרו ל-Meta (Conversions API), כדי שתלמד להביא לידים שסוגרים")}
+        <div>
+          <label className="f">חבילה</label>
+          <select value={f.package} onChange={(e) => setF({ ...f, package: e.target.value as "basic" | "premium" })}>
+            <option value="basic">בסיסית: מודעות, קמפיינים, לידים, דוחות</option>
+            <option value="premium">פרימיום: + סרטונים, מחקר מתחרים, לוח תוכן</option>
+          </select>
+        </div>
+        {field("monthly_cost_cap_ils", "תקרת עלות פנימית לחודש (₪)", "ריק = ברירת המחדל של החבילה (בסיסית ₪60, פרימיום ₪150). מעליה עוברים למודל החסכוני")}
       </div>
       <label className="row small" style={{ marginTop: 12, gap: 6 }}>
         <input type="checkbox" checked={f.weekly_report} onChange={(e) => setF({ ...f, weekly_report: e.target.checked })} /> לשלוח דוח שבועי בוואטסאפ (ימי ראשון בבוקר)
@@ -379,5 +414,56 @@ function Connections({ business, onSaved }: { business: Business; onSaved: () =>
         {saved && <span className="chip ok">נשמר</span>}
       </div>
     </form>
+  );
+}
+
+// ---------- לידים ומעקב סגירות ----------
+
+function Leads({ data, onChange }: { data: Data; onChange: () => void }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const d = data.deals;
+  async function set(id: string, status: "won" | "lost" | "open") {
+    let deal_value: number | undefined;
+    if (status === "won") {
+      const v = prompt("סכום העסקה בשקלים (אפשר להשאיר ריק)");
+      if (v && !Number.isNaN(Number(v))) deal_value = Number(v);
+    }
+    setBusy(id);
+    await fetch(`/api/admin/leads/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ status, deal_value }) });
+    setBusy(null);
+    onChange();
+  }
+  return (
+    <div className="card">
+      <h2>לידים ומעקב סגירות</h2>
+      <div className="row" style={{ marginBottom: 12 }}>
+        <span className="chip">30 יום: {d.total} לידים</span>
+        <span className="chip ok">{d.won} סגרו</span>
+        <span className="chip no">{d.lost} לא סגרו</span>
+        {d.revenue ? <span className="chip ok">₪{d.revenue.toLocaleString("he-IL")} הכנסות</span> : null}
+        {d.total ? <span className="chip">אחוז סגירה {Math.round((d.won / d.total) * 100)}%</span> : null}
+      </div>
+      {data.leads.length === 0 ? <p className="muted">אין לידים עדיין. לידים מטופסי Meta נכנסים לכאן ונשלחים לבעל העסק בוואטסאפ מיד, ויממה אחר כך הסוכנת שואלת אם סגרו.</p> : (
+        <table className="t">
+          <thead><tr><th>מתי</th><th>שם</th><th>טלפון</th><th>מקור</th><th>סטטוס</th><th>סכום</th><th></th></tr></thead>
+          <tbody>
+            {data.leads.map((l) => (
+              <tr key={l.id}>
+                <td className="small">{fmt(l.created_at)}</td>
+                <td>{String(l.data.full_name ?? l.data.name ?? "")}</td>
+                <td dir="ltr" style={{ textAlign: "right" }}>{String(l.data.phone_number ?? l.data.phone ?? "")}</td>
+                <td className="small muted">{l.source}</td>
+                <td><span className={`chip ${l.status === "won" ? "ok" : l.status === "lost" ? "no" : ""}`}>{STATUS_HE[l.status]}</span>{l.capi_sent ? <span className="small muted" title="נשלח ל-Meta"> ↗</span> : null}</td>
+                <td>{l.deal_value ? `₪${l.deal_value.toLocaleString("he-IL")}` : "—"}</td>
+                <td className="row" style={{ gap: 4 }}>
+                  <button className="ghost sm" disabled={busy === l.id} onClick={() => set(l.id, "won")}>סגר</button>
+                  <button className="ghost sm" disabled={busy === l.id} onClick={() => set(l.id, "lost")}>לא</button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
   );
 }

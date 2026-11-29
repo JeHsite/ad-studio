@@ -1,6 +1,6 @@
 import type { Outbox } from "../channels/outbox";
 import * as repo from "../db/repo";
-import { launchCampaign, setCampaignBudget, uploadAdImage, type CampaignDraft } from "../meta/ads";
+import { launchCampaign, setCampaignBudget, uploadAdImage, uploadAdVideo, type CampaignDraft, type CreativeMedia } from "../meta/ads";
 import { publishPost, type PostDraft } from "../meta/publish";
 
 /**
@@ -41,6 +41,10 @@ export function describeAction(a: repo.PendingAction): string {
     const p = a.payload as { campaign_name: string; from: number; to: number };
     return `שינוי תקציב לקמפיין *${p.campaign_name}*\nמ-${ils(p.from)} ל-${ils(p.to)} ליום`;
   }
+  if (a.type === "content_week") {
+    const p = a.payload as { summary: string[] };
+    return `*לוח תוכן לשבוע* (${p.summary.length} פוסטים):\n\n${p.summary.join("\n")}\n\nכל פוסט יתפרסם בבוקר היום שלו.`;
+  }
   const p = a.payload as unknown as PostDraft;
   const where = p.platforms.map((x) => (x === "facebook" ? "פייסבוק" : "אינסטגרם")).join(" + ");
   return `פוסט ל${where}:\n\n${p.text}`;
@@ -51,13 +55,19 @@ async function execute(business: repo.Business, a: repo.PendingAction): Promise<
   if (a.type === "campaign_launch") {
     const d = a.payload as unknown as CampaignDraft;
     const ids = { ad_account_id: meta.ad_account_id ?? "demo", page_id: meta.page_id ?? "demo", ig_user_id: meta.ig_user_id };
-    const hashes: string[] = [];
+    const media: CreativeMedia[] = [];
     for (const assetId of d.image_asset_ids) {
       const asset = await repo.getAsset(assetId);
-      if (!asset) throw new Error(`התמונה ${assetId} לא נמצאה`);
-      hashes.push(await uploadAdImage(ids, asset.data));
+      if (!asset) throw new Error(`הנכס ${assetId} לא נמצא`);
+      if (asset.mime.startsWith("video/")) {
+        // סרטון: מעלים את הווידאו ואת הפוסטר כתמונה ממוזערת
+        const posterId = asset.meta.poster_asset_id as string | undefined;
+        const poster = posterId ? await repo.getAsset(posterId) : null;
+        if (!poster) throw new Error("חסר פוסטר לסרטון");
+        media.push({ kind: "video", video_id: await uploadAdVideo(ids, asset.data, d.name), thumb_hash: await uploadAdImage(ids, poster.data) });
+      } else media.push({ kind: "image", hash: await uploadAdImage(ids, asset.data) });
     }
-    const r = await launchCampaign(ids, d, hashes);
+    const r = await launchCampaign(ids, d, media);
     const c = await repo.saveCampaign({
       business_id: business.id,
       meta_campaign_id: r.campaign_id,
@@ -86,6 +96,11 @@ async function execute(business: repo.Business, a: repo.PendingAction): Promise<
     await repo.updateCampaign(c.id, { daily_budget: p.to });
     return `✅ התקציב של "${p.campaign_name}" עודכן ל-${ils(p.to)} ליום.`;
   }
+  if (a.type === "content_week") {
+    const p = a.payload as { post_ids: string[] };
+    const n = await repo.setScheduledPostsStatus(business.id, p.post_ids, "draft", "approved");
+    return `✅ ${n} פוסטים אושרו ומתוזמנים. כל אחד יתפרסם בבוקר היום שלו, ואעדכן כשהוא עולה.`;
+  }
   const p = a.payload as unknown as PostDraft;
   const img = p.image_asset_id ? (await repo.getAsset(p.image_asset_id))?.data : undefined;
   const r = await publishPost(meta, p, img);
@@ -101,6 +116,7 @@ export async function handleApproval(business: repo.Business, verb: "approve" | 
   }
   if (verb === "reject") {
     const done = await repo.transitionPending(a.id, "pending", "rejected");
+    if (done && a.type === "content_week") await repo.setScheduledPostsStatus(business.id, (a.payload as { post_ids: string[] }).post_ids, "draft", "cancelled");
     return out.text(done ? "בוטל. רוצה שאשנה משהו בטיוטה?" : "הבקשה הזו כבר טופלה.");
   }
   // אישור: מעבר אטומי pending→approved, ורק מי שהצליח מבצע

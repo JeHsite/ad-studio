@@ -4,7 +4,9 @@ import type { Inbound } from "../channels/whatsapp";
 import * as repo from "../db/repo";
 import { transcribe } from "../transcribe";
 import { AGENT_NAME, runAgentTurn } from "./agent";
+import { recordFalUsage } from "../usage";
 import { handleApproval, notifyTeam, parseApprovalButton } from "./approvals";
+import { handleLeadButton, parseLeadButton } from "./leads";
 
 /** הודעה אחידה מכל ערוץ (וואטסאפ / סימולטור) */
 export type IncomingMessage =
@@ -30,6 +32,12 @@ export async function handleMessage(business: repo.Business, msg: IncomingMessag
 
     // כפתורי אישור מטופלים בקוד, בלי המודל
     if (msg.kind === "button") {
+      const lead = parseLeadButton(msg.buttonId);
+      if (lead) {
+        // מזהה הליד נרשם ביומן כדי שהסוכן ידע לאיזה ליד שייך הסכום שבעל העסק יכתוב אחר כך
+        await repo.addMessage(business.id, "user", `[לחיצה: ${msg.title} · ליד ${lead.leadId}]`, channel);
+        return handleLeadButton(business, lead.status, lead.leadId, out);
+      }
       const parsed = parseApprovalButton(msg.buttonId);
       await repo.addMessage(business.id, "user", `[לחיצה: ${msg.title}]`, channel);
       if (parsed) return handleApproval(business, parsed.verb, parsed.actionId, out);
@@ -46,6 +54,7 @@ export async function handleMessage(business: repo.Business, msg: IncomingMessag
     } else {
       try {
         userText = `🎤 ${await transcribe(msg.data, msg.mime)}`;
+        await recordFalUsage(business.id, "transcribe");
       } catch (e) {
         await repo.addMessage(business.id, "user", "[הודעה קולית]", channel);
         return out.text(`לא הצלחתי לתמלל את ההקלטה (${e instanceof Error ? e.message : "שגיאה"}). אפשר לכתוב במקום?`);

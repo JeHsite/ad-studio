@@ -1,6 +1,11 @@
-import { sendProactive } from "../channels/outbox";
+import { Outbox, sendProactive } from "../channels/outbox";
 import * as repo from "../db/repo";
 import { campaignInsights } from "../meta/ads";
+import { publishPost } from "../meta/publish";
+import { packageOf } from "../packages";
+import { sendLeadFollowups } from "./leads";
+
+const inWindow = (b: repo.Business) => !!b.last_inbound_at && Date.now() - Date.parse(b.last_inbound_at) < 23.5 * 3600 * 1000;
 
 /**
  * עבודות יזומות שהקרון מריץ. כאן הסוכן לא מחכה שישאלו אותו:
@@ -38,7 +43,10 @@ export async function weeklyReport(b: repo.Business): Promise<string | null> {
         : `• ${c.name}: ${ils(s.spend)} · ${s.results} תוצאות${s.cost_per_result ? ` · ${ils(s.cost_per_result)} לתוצאה` : ""} · CTR ${s.ctr.toFixed(2)}%`,
     );
   }
-  lines.push("", `סה"כ: ${ils(spend)} · ${results} תוצאות · ${leads.length} לידים מטפסים`);
+  lines.push("", `סה"כ: ${ils(spend)} · ${results} תוצאות · ${leads.length} לידים`);
+  const deals = await repo.leadStats(b.id, new Date(Date.now() - 7 * 86400000).toISOString());
+  if (deals.won) lines.push(`💰 ${deals.won} עסקאות נסגרו${deals.revenue ? ` · ${ils(deals.revenue)} הכנסות` : ""}${spend ? ` · ${ils(spend / deals.won)} לעסקה` : ""}`);
+  else if (leads.length) lines.push("עוד לא סומנו עסקאות שנסגרו. כשליד סוגר, ספרו לי: ככה Meta לומדת להביא לידים טובים יותר.");
   lines.push("", 'רוצה המלצות לשבוע הבא? כתבו לי "מה היית משפר?"');
   return lines.join("\n");
 }
@@ -78,4 +86,49 @@ export async function runAnomalyChecks() {
     }
   }
   return { alerts };
+}
+
+/** מעקב סגירות: שואל על לידים בני יממה ומעלה */
+export async function runLeadFollowups() {
+  let asked = 0;
+  for (const b of await repo.listBusinesses()) {
+    if (!b.owner_phones.length) continue;
+    asked += await sendLeadFollowups(b, new Outbox(b, "whatsapp"), inWindow(b));
+  }
+  return { lead_followups: asked };
+}
+
+/** מפרסם פוסטים מאושרים מלוח התוכן שהגיע יומם */
+export async function runScheduledPosts() {
+  let published = 0;
+  let failed = 0;
+  for (const p of await repo.duePosts()) {
+    const b = await repo.getBusiness(p.business_id);
+    if (!b) continue;
+    try {
+      const img = p.asset_id ? (await repo.getAsset(p.asset_id))?.data : undefined;
+      const r = await publishPost(b.meta, { text: p.text, image_asset_id: p.asset_id ?? undefined, platforms: p.platforms }, img);
+      await repo.markPost(p.id, "published", r);
+      await sendProactive(b, `${r.demo ? "🧪 (הדגמה) " : "✅ "}פורסם היום מלוח התוכן:\n${p.text.split("\n")[0].slice(0, 80)}`);
+      published++;
+    } catch (e) {
+      const err = e instanceof Error ? e.message : String(e);
+      await repo.markPost(p.id, "failed", { error: err });
+      const { notifyTeam } = await import("./approvals");
+      await notifyTeam(b, `פרסום פוסט מתוזמן נכשל: ${err}`);
+      failed++;
+    }
+  }
+  return { posts_published: published, posts_failed: failed };
+}
+
+/** פרימיום: תזכורת שבועית להכין לוח תוכן */
+export async function runContentNudges() {
+  let sent = 0;
+  for (const b of await repo.listBusinesses()) {
+    if (!packageOf(b).features.content_calendar || !b.owner_phones.length) continue;
+    await sendProactive(b, '📅 שבוע חדש! רוצה שאכין את לוח התוכן לשבוע הקרוב? כתבו "לוח תוכן" ואשלח הצעה לאישור.');
+    sent++;
+  }
+  return { content_nudges: sent };
 }

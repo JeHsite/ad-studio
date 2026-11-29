@@ -22,11 +22,16 @@ export interface BusinessMeta {
   ad_account_id?: string;      // act_123...
   page_id?: string;
   ig_user_id?: string;
+  dataset_id?: string;         // Pixel / Dataset לשליחת המרות (סגירות) ל-Meta
 }
+
+export type PackageName = "basic" | "premium";
 
 export interface BusinessSettings {
   max_daily_budget?: number;   // תקרה שהסוכן לא יכול להציע מעליה
   weekly_report?: boolean;
+  package?: PackageName;       // ברירת מחדל: basic
+  monthly_cost_cap_ils?: number; // תקרת עלות פנימית (Claude + AI). מעליה עוברים למודל זול ומתריעים
 }
 
 export interface Business {
@@ -51,13 +56,14 @@ export interface ChatMessage {
 
 export interface MessageExtra {
   image_asset_id?: string;
+  video_asset_id?: string;
   buttons?: { id: string; title: string }[];
 }
 
 export interface PendingAction<T = Record<string, unknown>> {
   id: string;
   business_id: string;
-  type: "campaign_launch" | "budget_change" | "post_publish";
+  type: "campaign_launch" | "budget_change" | "post_publish" | "content_week";
   payload: T;
   status: "pending" | "approved" | "rejected" | "executed" | "failed" | "expired";
   result: Record<string, unknown> | null;
@@ -82,6 +88,34 @@ export interface Lead {
   business_id: string;
   source: string;
   data: Record<string, unknown>;
+  status: "new" | "open" | "won" | "lost";
+  deal_value: number | null;
+  closed_at: string | null;
+  followup_sent_at: string | null;
+  capi_sent: boolean;
+  created_at: string;
+}
+
+export interface UsageEvent {
+  kind: "agent_turn" | "image" | "transcribe" | "video";
+  model?: string;
+  input_tokens?: number;
+  output_tokens?: number;
+  cache_read_tokens?: number;
+  cache_write_tokens?: number;
+  web_searches?: number;
+  cost_usd: number;
+}
+
+export interface ScheduledPost {
+  id: string;
+  business_id: string;
+  scheduled_for: string;      // YYYY-MM-DD
+  text: string;
+  asset_id: string | null;
+  platforms: ("facebook" | "instagram")[];
+  status: "draft" | "approved" | "published" | "failed" | "cancelled";
+  result: Record<string, unknown> | null;
   created_at: string;
 }
 
@@ -298,11 +332,155 @@ export async function updateCampaign(id: string, patch: { status?: string; daily
 
 // ---------- לידים ----------
 
+function rowLead(r: Record<string, unknown>): Lead {
+  return {
+    ...(r as any),
+    deal_value: r.deal_value == null ? null : Number(r.deal_value),
+    closed_at: toIso(r.closed_at),
+    followup_sent_at: toIso(r.followup_sent_at),
+    created_at: toIso(r.created_at)!,
+  };
+}
+
 export async function saveLead(businessId: string, source: string, data: Record<string, unknown>): Promise<Lead> {
   const db = await getDb();
   const id = newId("lead");
   const [r] = await db.query("insert into leads (id, business_id, source, data) values ($1, $2, $3, $4) returning *", [id, businessId, source, data]);
-  return { ...(r as any), created_at: toIso(r.created_at)! };
+  return rowLead(r);
+}
+
+export async function getLead(id: string): Promise<Lead | null> {
+  const db = await getDb();
+  const [r] = await db.query("select * from leads where id = $1", [id]);
+  return r ? rowLead(r) : null;
+}
+
+export async function updateLead(id: string, businessId: string, patch: { status?: Lead["status"]; deal_value?: number | null; followup_sent?: boolean; capi_sent?: boolean }): Promise<Lead | null> {
+  const db = await getDb();
+  const [r] = await db.query(
+    `update leads set
+       status = coalesce($3, status),
+       deal_value = case when $4::boolean then $5::numeric else deal_value end,
+       closed_at = case when $3 in ('won', 'lost') then coalesce(closed_at, now()) when $3 in ('new', 'open') then null else closed_at end,
+       followup_sent_at = case when $6::boolean then now() else followup_sent_at end,
+       capi_sent = coalesce($7, capi_sent)
+     where id = $1 and business_id = $2 returning *`,
+    [id, businessId, patch.status ?? null, patch.deal_value !== undefined, patch.deal_value ?? null, patch.followup_sent ?? false, patch.capi_sent ?? null],
+  );
+  return r ? rowLead(r) : null;
+}
+
+/** לידים שעברו יממה ועוד לא שאלנו עליהם (למעקב סגירה) */
+export async function leadsNeedingFollowup(businessId?: string): Promise<Lead[]> {
+  const db = await getDb();
+  const rows = await db.query(
+    `select * from leads where status in ('new', 'open') and created_at < now() - interval '20 hours'
+       and (followup_sent_at is null or followup_sent_at < now() - interval '3 days')
+       and created_at > now() - interval '30 days' ${businessId ? "and business_id = $1" : ""}
+     order by created_at limit 50`,
+    businessId ? [businessId] : [],
+  );
+  return rows.map(rowLead);
+}
+
+export async function leadStats(businessId: string, sinceIso: string) {
+  const db = await getDb();
+  const [r] = await db.query(
+    `select count(*)::int as total,
+            count(*) filter (where status = 'won')::int as won,
+            count(*) filter (where status = 'lost')::int as lost,
+            coalesce(sum(deal_value) filter (where status = 'won'), 0)::float as revenue
+     from leads where business_id = $1 and created_at >= $2`,
+    [businessId, sinceIso],
+  );
+  return r as { total: number; won: number; lost: number; revenue: number };
+}
+
+// ---------- עלויות ----------
+
+export async function recordUsage(businessId: string, e: UsageEvent): Promise<void> {
+  const db = await getDb();
+  await db.query(
+    `insert into usage_events (business_id, kind, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, web_searches, cost_usd)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+    [businessId, e.kind, e.model ?? null, e.input_tokens ?? 0, e.output_tokens ?? 0, e.cache_read_tokens ?? 0, e.cache_write_tokens ?? 0, e.web_searches ?? 0, e.cost_usd],
+  );
+}
+
+/** עלות החודש הנוכחי בדולרים, לפי סוג */
+export async function monthUsage(businessId: string): Promise<{ total_usd: number; by_kind: Record<string, number>; turns: number }> {
+  const db = await getDb();
+  const rows = await db.query(
+    `select kind, sum(cost_usd)::float as usd, count(*)::int as n from usage_events
+     where business_id = $1 and created_at >= date_trunc('month', now()) group by kind`,
+    [businessId],
+  );
+  const by_kind: Record<string, number> = {};
+  let total_usd = 0;
+  let turns = 0;
+  for (const r of rows as { kind: string; usd: number; n: number }[]) {
+    by_kind[r.kind] = r.usd;
+    total_usd += r.usd;
+    if (r.kind === "agent_turn") turns = r.n;
+  }
+  return { total_usd, by_kind, turns };
+}
+
+export async function allMonthUsage(): Promise<Record<string, number>> {
+  const db = await getDb();
+  const rows = await db.query(
+    "select business_id, sum(cost_usd)::float as usd from usage_events where created_at >= date_trunc('month', now()) group by business_id",
+  );
+  return Object.fromEntries((rows as { business_id: string; usd: number }[]).map((r) => [r.business_id, r.usd]));
+}
+
+// ---------- לוח תוכן ----------
+
+function rowPost(r: Record<string, unknown>): ScheduledPost {
+  const d = r.scheduled_for;
+  return {
+    ...(r as any),
+    scheduled_for: d instanceof Date ? d.toISOString().slice(0, 10) : String(d).slice(0, 10),
+    created_at: toIso(r.created_at)!,
+  };
+}
+
+export async function createScheduledPost(businessId: string, p: { scheduled_for: string; text: string; asset_id?: string; platforms: ScheduledPost["platforms"] }): Promise<ScheduledPost> {
+  const db = await getDb();
+  const id = newId("post");
+  const [r] = await db.query(
+    "insert into scheduled_posts (id, business_id, scheduled_for, text, asset_id, platforms) values ($1, $2, $3, $4, $5, $6) returning *",
+    [id, businessId, p.scheduled_for, p.text, p.asset_id ?? null, p.platforms],
+  );
+  return rowPost(r);
+}
+
+export async function listScheduledPosts(businessId: string, ids?: string[]): Promise<ScheduledPost[]> {
+  const db = await getDb();
+  const rows = ids
+    ? await db.query("select * from scheduled_posts where business_id = $1 and id = any($2) order by scheduled_for", [businessId, ids])
+    : await db.query("select * from scheduled_posts where business_id = $1 order by scheduled_for desc limit 60", [businessId]);
+  return rows.map(rowPost);
+}
+
+export async function setScheduledPostsStatus(businessId: string, ids: string[], from: ScheduledPost["status"], to: ScheduledPost["status"]): Promise<number> {
+  const db = await getDb();
+  const rows = await db.query("update scheduled_posts set status = $4 where business_id = $1 and id = any($2) and status = $3 returning id", [businessId, ids, from, to]);
+  return rows.length;
+}
+
+/** פוסטים מאושרים שהגיע יומם (שעון ישראל) */
+export async function duePosts(): Promise<ScheduledPost[]> {
+  const db = await getDb();
+  const rows = await db.query(
+    "select * from scheduled_posts where status = 'approved' and scheduled_for <= (now() at time zone 'Asia/Jerusalem')::date order by scheduled_for limit 50",
+  );
+  return rows.map(rowPost);
+}
+
+export async function markPost(id: string, status: ScheduledPost["status"], result: Record<string, unknown>): Promise<void> {
+  const db = await getDb();
+  await db.query("update scheduled_posts set status = $2, result = $3 where id = $1", [id, status, result]);
 }
 
 export async function listLeads(businessId: string, sinceIso?: string): Promise<Lead[]> {
@@ -311,7 +489,7 @@ export async function listLeads(businessId: string, sinceIso?: string): Promise<
     `select * from leads where business_id = $1 ${sinceIso ? "and created_at >= $2" : ""} order by created_at desc limit 100`,
     sinceIso ? [businessId, sinceIso] : [businessId],
   );
-  return rows.map((r) => ({ ...(r as any), created_at: toIso(r.created_at)! }));
+  return rows.map(rowLead);
 }
 
 export async function findBusinessByPage(pageId: string): Promise<Business | null> {

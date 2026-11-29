@@ -2,10 +2,12 @@ import Anthropic from "@anthropic-ai/sdk";
 import type { Outbox } from "../channels/outbox";
 import * as repo from "../db/repo";
 import { metaLive } from "../meta/client";
-import { makeTools } from "./tools";
+import { chooseModel, costCapIls, packageOf, type ModelChoice } from "../packages";
+import { addMessageUsage, emptyUsage, usdToIls } from "../usage";
+import { notifyTeam } from "./approvals";
+import { makeTools, PACKAGE_GATED_TOOLS } from "./tools";
 
 export const AGENT_NAME = () => process.env.AGENT_NAME || "נוגה";
-export const MODEL = "claude-opus-5-5";
 
 // הוראות קבועות: נשמרות במטמון (prompt caching), לכן אין כאן שום דבר שמשתנה בין שיחות
 const INSTRUCTIONS = (name: string) => `את/ה ${name}, מנהל/ת שיווק דיגיטלי של העסק. בעל העסק מדבר איתך בוואטסאפ.
@@ -32,14 +34,22 @@ const INSTRUCTIONS = (name: string) => `את/ה ${name}, מנהל/ת שיווק 
 5. מכבדים את רשימת המילים האסורות בתיק. בלי הבטחות מוגזמות, ובלי פנייה למאפיינים אישיים של הצופה (בריאות, משקל, מצב כלכלי), כי זה מפר את מדיניות Meta.
 6. בימים הראשונים של קמפיין, Meta עדיין לומדת. ממליצים לחכות 3-5 ימים לפני מסקנות.
 7. חיבורים (Meta, וואטסאפ), חיוב, או תקלה שלא נפתרת: handoff_to_team, ואומרים לבעל העסק שהצוות מטפל.
+8. את/ה מנהל/ת שיווק של העסק הזה בלבד. שאלות שלא קשורות לשיווק, פרסום, תוכן, לידים או ניהול הקמפיינים של העסק (שיעורי בית, ייעוץ משפטי או רפואי, כתיבה כללית, שיחה חופשית): מסרבים בנימוס במשפט אחד ומחזירים לשיווק.
+9. יכולת שלא כלולה בחבילה של העסק (מופיעה ב-business_file): מסבירים בקצרה שהיא בחבילת פרימיום, מציעים שהצוות יחזור עם פרטים, ואם בעל העסק רוצה: handoff_to_team עם הסיבה "עניין בשדרוג לפרימיום".
+10. מעקב סגירות: כשבעל העסק מספר שליד סגר או לא (גם בלי ששאלו), מעדכנים עם update_lead, כולל סכום העסקה אם נאמר. זה מה שמלמד את Meta להביא לידים טובים יותר.
 
 מבנה קמפיין טוב לעסק קטן: קמפיין אחד, קבוצת מודעות אחת רחבה (Advantage+ Audience), 2-4 מודעות בזוויות שונות.
 יעד: whatsapp לעסקים שסוגרים בשיחה, website לחנות או דף נחיתה עם מעקב, lead_form לשירותים שצריכים טלפון.`;
 
 function businessFile(b: repo.Business): string {
   const p = b.profile;
+  const pkg = packageOf(b);
+  const f = pkg.features;
   return `<business_file>
 שם העסק: ${b.name}
+חבילה: ${pkg.name}. כלול: תיק עסק, מודעות תמונה, קמפיינים, לידים ומעקב סגירות, דוחות ותזכורות${f.video ? ", סרטוני מודעה" : ""}${f.competitors ? ", מחקר מתחרים" : ""}${f.content_calendar ? ", לוח תוכן שבועי" : ""}.${
+    !f.video || !f.competitors || !f.content_calendar ? " לא כלול (פרימיום): " + [!f.video && "סרטוני מודעה", !f.competitors && "מחקר מתחרים", !f.content_calendar && "לוח תוכן שבועי"].filter(Boolean).join(", ") + "." : ""
+  }
 ${JSON.stringify(
   {
     ...p,
@@ -77,11 +87,18 @@ export interface TurnInput {
   image?: { data: Uint8Array; mime: string };
 }
 
-/** תור אחד של הסוכן: קורא היסטוריה, מריץ כלים עד שיש תשובה, ושולח אותה */
+/** תור אחד של הסוכן: בוחר מודל, קורא היסטוריה, מריץ כלים עד שיש תשובה, ורושם עלות */
 export async function runAgentTurn({ business, out, image }: TurnInput): Promise<string> {
   const history = await repo.recentMessages(business.id, 40);
   const messages = historyToMessages(history);
   if (!messages.length || messages.at(-1)!.role !== "user") throw new Error("אין הודעת משתמש לעיבוד");
+
+  const lastUserText = messages.at(-1)!.content as string;
+  const monthIls = usdToIls((await repo.monthUsage(business.id)).total_usd);
+  const choice: ModelChoice = chooseModel(business, lastUserText, !!image, monthIls);
+  if (choice.reason === "cost_cap" && (await repo.claimEvent(`cap:${business.id}:${new Date().toISOString().slice(0, 7)}`))) {
+    await notifyTeam(business, `עבר את תקרת העלות החודשית (₪${Math.round(monthIls)} מתוך ₪${costCapIls(business)}). הסוכן עבר למודל החסכוני עד סוף החודש.`);
+  }
 
   // הזמן הנוכחי והתמונה מצטרפים להודעה האחרונה, אחרי נקודת המטמון
   const now = new Date().toLocaleString("he-IL", { timeZone: "Asia/Jerusalem", dateStyle: "full", timeStyle: "short" });
@@ -89,13 +106,18 @@ export async function runAgentTurn({ business, out, image }: TurnInput): Promise
   const content: Anthropic.Beta.BetaContentBlockParam[] = [];
   if (image && /^image\/(png|jpeg|webp|gif)$/.test(image.mime))
     content.push({ type: "image", source: { type: "base64", media_type: image.mime as "image/png", data: Buffer.from(image.data).toString("base64") } });
-  content.push({ type: "text", text: `${last.content as string}\n\n<now>${now} (שעון ישראל)</now>` });
+  content.push({ type: "text", text: `${lastUserText}\n\n<now>${now} (שעון ישראל)</now>` });
   last.content = content;
 
+  const features = packageOf(business).features;
   const ctx = { business, out };
+  const tools = makeTools(ctx).filter((t) => {
+    const gate = PACKAGE_GATED_TOOLS[t.name];
+    return !gate || features[gate];
+  });
   const client = new Anthropic();
   const runner = client.beta.messages.toolRunner({
-    model: MODEL,
+    model: choice.model,
     max_tokens: 16000,
     max_iterations: 14,
     output_config: { effort: "medium" },
@@ -105,10 +127,23 @@ export async function runAgentTurn({ business, out, image }: TurnInput): Promise
       { type: "text", text: INSTRUCTIONS(AGENT_NAME()), cache_control: { type: "ephemeral" } },
       { type: "text", text: businessFile(business) },
     ],
-    tools: [...makeTools(ctx), { type: "web_search_20260209", name: "web_search", max_uses: 4, user_location: { type: "approximate", country: "IL" } }],
+    tools: [...tools, { type: "web_search_20260209", name: "web_search", max_uses: 4, user_location: { type: "approximate", country: "IL" } }],
     messages,
   });
-  const final = await runner.runUntilDone();
+
+  // כל סבב בלולאת הכלים נספר בעלות
+  const usage = emptyUsage(choice.model);
+  let final: Anthropic.Beta.BetaMessage | undefined;
+  try {
+    for await (const msg of runner) {
+      addMessageUsage(usage, msg);
+      final = msg;
+    }
+  } finally {
+    if (usage.input_tokens || usage.output_tokens)
+      await repo.recordUsage(business.id, { kind: "agent_turn", ...usage }).catch((e) => console.error("usage record failed", e));
+  }
+  if (!final) throw new Error("לא התקבלה תשובה מהמודל");
 
   if (final.stop_reason === "refusal") return "לא אוכל לעזור בזה. אם זה נראה לך טעות, נסח/י אחרת או כתוב/כתבי 'צוות'.";
   const text = final.content

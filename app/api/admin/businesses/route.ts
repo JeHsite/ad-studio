@@ -4,7 +4,8 @@ import * as repo from "@/lib/db/repo";
 export const runtime = "nodejs";
 
 export async function GET() {
-  return NextResponse.json(await repo.listBusinesses());
+  const [businesses, usage] = await Promise.all([repo.listBusinesses(), repo.allMonthUsage()]);
+  return NextResponse.json({ businesses, usage_usd: usage });
 }
 
 export async function POST(req: Request) {
