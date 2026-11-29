@@ -51,7 +51,7 @@ npm test   # 10 בדיקות קצה לקצה, כולל שרת Claude מדומה
 ### 1. פריסה ומסד נתונים
 1. פותחים פרויקט ב-[Supabase](https://supabase.com) (או Neon), ומעתיקים את ה-Connection string ל-`DATABASE_URL`. הטבלאות נוצרות אוטומטית בהפעלה הראשונה.
 2. מחברים את הריפו ל-Vercel, ומגדירים את משתני הסביבה מ-`.env.example`. חובה: `ADMIN_PASSWORD`, `ANTHROPIC_API_KEY`, `DATABASE_URL`, `PUBLIC_BASE_URL`, `AGENT_SECRET`, `CRON_SECRET`.
-3. הקרון מוגדר ב-`vercel.json`: תזכורות כל 15 דקות, בדיקת חריגות יומית, ודוח שבועי בימי ראשון. בתוכנית Hobby של Vercel רק קרון יומי אפשרי, ותזכורות יישלחו פעם ביום.
+3. הקרון ב-`vercel.json`: בדיקה יומית (חריגות ותזכורות) ודוח שבועי בימי ראשון. בתוכנית Hobby של Vercel מותר רק קרון יומי. לתזכורות בשעה מדויקת: שירות חינמי כמו cron-job.org שקורא כל 15 דקות ל-`https://<האתר>/api/cron?job=reminders` עם הכותרת `Authorization: Bearer <CRON_SECRET>`, או שדרוג ל-Vercel Pro והוספת הקרון לקובץ.
 
 ### 2. אפליקציית Meta ווואטסאפ
 1. ב-[developers.facebook.com](https://developers.facebook.com) יוצרים אפליקציה מסוג Business ומוסיפים את WhatsApp.
