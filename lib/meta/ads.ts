@@ -1,0 +1,202 @@
+import { demoId, graph, metaLive } from "./client";
+
+/** טיוטת קמפיין כפי שהסוכן מכין אותה. נשמרת אצלנו עד האישור; רק אז נוצרת ב-Meta */
+export interface CampaignDraft {
+  name: string;
+  /** לאן הפונים מגיעים */
+  destination: "website" | "whatsapp" | "lead_form";
+  daily_budget_ils: number;
+  geo: { countries?: string[]; cities?: { key: string; radius_km?: number }[] };
+  age_min: number;
+  age_max: number;
+  genders?: ("male" | "female")[];
+  link?: string;              // לאתר / דף נחיתה
+  primary_text: string;
+  headline: string;
+  description?: string;
+  cta: string;                // SHOP_NOW, LEARN_MORE, SIGN_UP, WHATSAPP_MESSAGE...
+  image_asset_ids: string[];  // מודעה לכל תמונה
+  privacy_url?: string;       // חובה לטופס לידים
+}
+
+export interface MetaIds {
+  ad_account_id: string;
+  page_id: string;
+  ig_user_id?: string;
+  pixel_id?: string;
+}
+
+const OBJECTIVE: Record<CampaignDraft["destination"], string> = {
+  website: "OUTCOME_TRAFFIC",
+  whatsapp: "OUTCOME_ENGAGEMENT",
+  lead_form: "OUTCOME_LEADS",
+};
+
+const act = (id: string) => (id.startsWith("act_") ? id : `act_${id}`);
+
+export async function uploadAdImage(ids: MetaIds, png: Uint8Array): Promise<string> {
+  if (!metaLive()) return demoId("hash");
+  const form = new FormData();
+  form.append("filename", new Blob([Buffer.from(png)], { type: "image/png" }), "ad.png");
+  const r = await graph<{ images: Record<string, { hash: string }> }>(`/${act(ids.ad_account_id)}/adimages`, { method: "POST", form });
+  return Object.values(r.images)[0].hash;
+}
+
+async function createLeadForm(ids: MetaIds, draft: CampaignDraft): Promise<string> {
+  if (!draft.privacy_url) throw new Error("לטופס לידים חובה קישור למדיניות פרטיות");
+  const { pageToken } = await import("./client");
+  const r = await graph<{ id: string }>(`/${ids.page_id}/leadgen_forms`, {
+    method: "POST",
+    token: await pageToken(ids.page_id),
+    params: {
+      name: `${draft.name} · טופס`,
+      locale: "he_IL",
+      questions: [{ type: "FULL_NAME" }, { type: "PHONE" }],
+      privacy_policy: { url: draft.privacy_url },
+      thank_you_page: { title: "תודה!", body: "נחזור אליך בהקדם", button_type: "VIEW_WEBSITE", website_url: draft.link ?? draft.privacy_url },
+    },
+  });
+  return r.id;
+}
+
+/**
+ * יוצר קמפיין מלא (קמפיין → קבוצת מודעות → קריאייטיב → מודעה לכל תמונה) ומפעיל אותו.
+ * נקרא רק אחרי אישור מפורש של בעל העסק.
+ */
+export async function launchCampaign(ids: MetaIds, draft: CampaignDraft, imageHashes: string[]) {
+  if (!metaLive()) {
+    return { demo: true, campaign_id: demoId("campaign"), adset_id: demoId("adset"), ad_ids: imageHashes.map(() => demoId("ad")) };
+  }
+  const account = act(ids.ad_account_id);
+  const objective = OBJECTIVE[draft.destination];
+
+  // תקציב ברמת הקמפיין (Advantage campaign budget), באגורות
+  const campaign = await graph<{ id: string }>(`/${account}/campaigns`, {
+    method: "POST",
+    params: {
+      name: draft.name,
+      objective,
+      status: "PAUSED",
+      special_ad_categories: [],
+      daily_budget: Math.round(draft.daily_budget_ils * 100),
+      bid_strategy: "LOWEST_COST_WITHOUT_CAP",
+    },
+  });
+
+  const targeting: Record<string, unknown> = {
+    geo_locations: draft.geo.cities?.length
+      ? { cities: draft.geo.cities.map((c) => ({ key: c.key, radius: c.radius_km ?? 15, distance_unit: "kilometer" })) }
+      : { countries: draft.geo.countries?.length ? draft.geo.countries : ["IL"] },
+    age_min: draft.age_min,
+    age_max: draft.age_max,
+    targeting_automation: { advantage_audience: 1 },
+  };
+  if (draft.genders?.length === 1) targeting.genders = [draft.genders[0] === "male" ? 1 : 2];
+
+  const adsetParams: Record<string, unknown> = {
+    name: `${draft.name} · קהל`,
+    campaign_id: campaign.id,
+    billing_event: "IMPRESSIONS",
+    targeting,
+    status: "PAUSED",
+  };
+  if (draft.destination === "whatsapp") Object.assign(adsetParams, { destination_type: "WHATSAPP", optimization_goal: "CONVERSATIONS", promoted_object: { page_id: ids.page_id } });
+  else if (draft.destination === "lead_form") Object.assign(adsetParams, { destination_type: "ON_AD", optimization_goal: "LEAD_GENERATION", promoted_object: { page_id: ids.page_id } });
+  else Object.assign(adsetParams, { optimization_goal: "LINK_CLICKS", destination_type: "WEBSITE" });
+  const adset = await graph<{ id: string }>(`/${account}/adsets`, { method: "POST", params: adsetParams });
+
+  const formId = draft.destination === "lead_form" ? await createLeadForm(ids, draft) : undefined;
+  const ad_ids: string[] = [];
+  for (const [i, hash] of imageHashes.entries()) {
+    const cta =
+      draft.destination === "whatsapp"
+        ? { type: "WHATSAPP_MESSAGE", value: { app_destination: "WHATSAPP" } }
+        : draft.destination === "lead_form"
+          ? { type: draft.cta || "SIGN_UP", value: { lead_gen_form_id: formId } }
+          : { type: draft.cta || "LEARN_MORE", value: { link: draft.link } };
+    const creative = await graph<{ id: string }>(`/${account}/adcreatives`, {
+      method: "POST",
+      params: {
+        name: `${draft.name} · קריאייטיב ${i + 1}`,
+        object_story_spec: {
+          page_id: ids.page_id,
+          ...(ids.ig_user_id ? { instagram_user_id: ids.ig_user_id } : {}),
+          link_data: {
+            image_hash: hash,
+            link: draft.destination === "whatsapp" ? "https://api.whatsapp.com/send" : draft.link ?? draft.privacy_url,
+            message: draft.primary_text,
+            name: draft.headline,
+            description: draft.description,
+            call_to_action: cta,
+          },
+        },
+      },
+    });
+    const ad = await graph<{ id: string }>(`/${account}/ads`, {
+      method: "POST",
+      params: { name: `${draft.name} · מודעה ${i + 1}`, adset_id: adset.id, creative: { creative_id: creative.id }, status: "ACTIVE" },
+    });
+    ad_ids.push(ad.id);
+  }
+
+  // הכל נוצר תקין: מדליקים
+  await graph(`/${adset.id}`, { method: "POST", params: { status: "ACTIVE" } });
+  await graph(`/${campaign.id}`, { method: "POST", params: { status: "ACTIVE" } });
+  return { demo: false, campaign_id: campaign.id, adset_id: adset.id, ad_ids };
+}
+
+export async function setCampaignStatus(metaCampaignId: string, status: "ACTIVE" | "PAUSED") {
+  if (!metaLive() || metaCampaignId.startsWith("demo_")) return { demo: true };
+  await graph(`/${metaCampaignId}`, { method: "POST", params: { status } });
+  return { demo: false };
+}
+
+export async function setCampaignBudget(metaCampaignId: string, dailyIls: number) {
+  if (!metaLive() || metaCampaignId.startsWith("demo_")) return { demo: true };
+  await graph(`/${metaCampaignId}`, { method: "POST", params: { daily_budget: Math.round(dailyIls * 100) } });
+  return { demo: false };
+}
+
+export interface CampaignStats {
+  spend: number;
+  impressions: number;
+  clicks: number;
+  ctr: number;
+  results: number;          // לידים / שיחות / קליקים, לפי מטרת הקמפיין
+  cost_per_result: number | null;
+}
+
+const RESULT_ACTIONS = ["lead", "onsite_conversion.messaging_conversation_started_7d", "link_click", "offsite_conversion.fb_pixel_lead"];
+
+export async function campaignInsights(metaCampaignId: string, datePreset: "today" | "yesterday" | "last_7d" | "last_30d" = "last_7d"): Promise<CampaignStats & { demo: boolean }> {
+  if (!metaLive() || metaCampaignId.startsWith("demo_")) {
+    return { demo: true, spend: 0, impressions: 0, clicks: 0, ctr: 0, results: 0, cost_per_result: null };
+  }
+  const r = await graph<{ data: { spend: string; impressions: string; clicks: string; ctr: string; actions?: { action_type: string; value: string }[] }[] }>(
+    `/${metaCampaignId}/insights`,
+    { params: { fields: "spend,impressions,clicks,ctr,actions", date_preset: datePreset } },
+  );
+  const row = r.data[0];
+  if (!row) return { demo: false, spend: 0, impressions: 0, clicks: 0, ctr: 0, results: 0, cost_per_result: null };
+  const action = RESULT_ACTIONS.map((t) => row.actions?.find((a) => a.action_type === t)).find(Boolean);
+  const results = action ? Number(action.value) : 0;
+  const spend = Number(row.spend);
+  return {
+    demo: false,
+    spend,
+    impressions: Number(row.impressions),
+    clicks: Number(row.clicks),
+    ctr: Number(row.ctr),
+    results,
+    cost_per_result: results ? Math.round((spend / results) * 100) / 100 : null,
+  };
+}
+
+/** חיפוש עיר לטירגוט (מחזיר key שמשתמשים בו ב-geo.cities) */
+export async function searchCity(q: string): Promise<{ key: string; name: string; region?: string }[]> {
+  if (!metaLive()) return [{ key: demoId("city"), name: q }];
+  const r = await graph<{ data: { key: string; name: string; region?: string }[] }>("/search", {
+    params: { type: "adgeolocation", location_types: ["city"], country_code: "IL", q },
+  });
+  return r.data.slice(0, 5);
+}

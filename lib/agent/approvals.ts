@@ -1,0 +1,129 @@
+import type { Outbox } from "../channels/outbox";
+import * as repo from "../db/repo";
+import { launchCampaign, setCampaignBudget, uploadAdImage, type CampaignDraft } from "../meta/ads";
+import { publishPost, type PostDraft } from "../meta/publish";
+
+/**
+ * אישורים מבוצעים בקוד, לא על ידי המודל: לחיצה על "אשר" מפעילה בדיוק את מה שהוצג בטיוטה.
+ * כך אין מצב שהסוכן "מבין לא נכון" ומפעיל משהו אחר, ולחיצה כפולה לא מפעילה פעמיים.
+ */
+
+export const approvalButtons = (actionId: string, approveTitle = "✅ אשר הפעלה") => [
+  { id: `approve:${actionId}`, title: approveTitle },
+  { id: `details:${actionId}`, title: "📋 שלח פירוט" },
+  { id: `reject:${actionId}`, title: "✖️ בטל" },
+];
+
+export function parseApprovalButton(id: string): { verb: "approve" | "reject" | "details"; actionId: string } | null {
+  const m = id.match(/^(approve|reject|details):(act_[\w]+)$/);
+  return m ? { verb: m[1] as "approve" | "reject" | "details", actionId: m[2] } : null;
+}
+
+const ils = (n: number) => `${n.toLocaleString("he-IL")} ₪`;
+
+export function describeAction(a: repo.PendingAction): string {
+  if (a.type === "campaign_launch") {
+    const d = a.payload as unknown as CampaignDraft;
+    const dest = { website: "לאתר", whatsapp: "לשיחה בוואטסאפ", lead_form: "לטופס לידים" }[d.destination];
+    const geo = d.geo.cities?.length ? d.geo.cities.map((c) => `${c.key} (${c.radius_km ?? 15} ק"מ)`).join(", ") : "כל הארץ";
+    return [
+      `*${d.name}*`,
+      `🎯 פונים מגיעים ${dest}`,
+      `💰 תקציב: ${ils(d.daily_budget_ils)} ליום (עד ${ils(d.daily_budget_ils * 30)} בחודש)`,
+      `📍 ${geo} · גילאי ${d.age_min}–${d.age_max}${d.genders?.length === 1 ? (d.genders[0] === "female" ? " · נשים" : " · גברים") : ""}`,
+      `🖼️ ${d.image_asset_ids.length} מודעות`,
+      "",
+      `*טקסט:*\n${d.primary_text}`,
+      `*כותרת:* ${d.headline}`,
+    ].join("\n");
+  }
+  if (a.type === "budget_change") {
+    const p = a.payload as { campaign_name: string; from: number; to: number };
+    return `שינוי תקציב לקמפיין *${p.campaign_name}*\nמ-${ils(p.from)} ל-${ils(p.to)} ליום`;
+  }
+  const p = a.payload as unknown as PostDraft;
+  const where = p.platforms.map((x) => (x === "facebook" ? "פייסבוק" : "אינסטגרם")).join(" + ");
+  return `פוסט ל${where}:\n\n${p.text}`;
+}
+
+async function execute(business: repo.Business, a: repo.PendingAction): Promise<string> {
+  const meta = business.meta;
+  if (a.type === "campaign_launch") {
+    const d = a.payload as unknown as CampaignDraft;
+    const ids = { ad_account_id: meta.ad_account_id ?? "demo", page_id: meta.page_id ?? "demo", ig_user_id: meta.ig_user_id };
+    const hashes: string[] = [];
+    for (const assetId of d.image_asset_ids) {
+      const asset = await repo.getAsset(assetId);
+      if (!asset) throw new Error(`התמונה ${assetId} לא נמצאה`);
+      hashes.push(await uploadAdImage(ids, asset.data));
+    }
+    const r = await launchCampaign(ids, d, hashes);
+    const c = await repo.saveCampaign({
+      business_id: business.id,
+      meta_campaign_id: r.campaign_id,
+      meta_adset_id: r.adset_id,
+      name: d.name,
+      objective: d.destination,
+      status: r.demo ? "demo" : "active",
+      daily_budget: d.daily_budget_ils,
+      data: { draft: d, ad_ids: r.ad_ids },
+    });
+    return r.demo
+      ? `🧪 מצב הדגמה: הקמפיין "${d.name}" נשמר (${c.id}) אבל לא עלה ל-Meta, כי עוד אין חיבור לחשבון מודעות.`
+      : `🚀 הקמפיין "${d.name}" עלה ורץ. Meta בודקת את המודעות (בדרך כלל עד כמה שעות). אעדכן כשיתחילו נתונים.`;
+  }
+  if (a.type === "budget_change") {
+    const p = a.payload as { campaign_id: string; campaign_name: string; to: number; resume?: boolean };
+    const c = await repo.getCampaign(p.campaign_id);
+    if (!c) throw new Error("הקמפיין לא נמצא");
+    if (p.resume) {
+      const { setCampaignStatus } = await import("../meta/ads");
+      await setCampaignStatus(c.meta_campaign_id ?? "demo_", "ACTIVE");
+      await repo.updateCampaign(c.id, { status: c.status === "demo" ? "demo" : "active" });
+      return `▶️ הקמפיין "${p.campaign_name}" הופעל מחדש.`;
+    }
+    await setCampaignBudget(c.meta_campaign_id ?? "demo_", p.to);
+    await repo.updateCampaign(c.id, { daily_budget: p.to });
+    return `✅ התקציב של "${p.campaign_name}" עודכן ל-${ils(p.to)} ליום.`;
+  }
+  const p = a.payload as unknown as PostDraft;
+  const img = p.image_asset_id ? (await repo.getAsset(p.image_asset_id))?.data : undefined;
+  const r = await publishPost(meta, p, img);
+  return r.demo ? "🧪 מצב הדגמה: הפוסט אושר אבל לא פורסם, כי עוד אין חיבור לדף." : "✅ הפוסט פורסם.";
+}
+
+export async function handleApproval(business: repo.Business, verb: "approve" | "reject" | "details", actionId: string, out: Outbox) {
+  const a = await repo.getPending(actionId);
+  if (!a || a.business_id !== business.id) return out.text("לא מצאתי את הבקשה הזו 🤔");
+
+  if (verb === "details") {
+    return out.buttons(describeAction(a), approvalButtons(a.id).filter((b) => !b.id.startsWith("details")));
+  }
+  if (verb === "reject") {
+    const done = await repo.transitionPending(a.id, "pending", "rejected");
+    return out.text(done ? "בוטל. רוצה שאשנה משהו בטיוטה?" : "הבקשה הזו כבר טופלה.");
+  }
+  // אישור: מעבר אטומי pending→approved, ורק מי שהצליח מבצע
+  const claimed = await repo.transitionPending(a.id, "pending", "approved");
+  if (!claimed) return out.text("הבקשה הזו כבר טופלה ✔️");
+  try {
+    const msg = await execute(business, a);
+    await repo.transitionPending(a.id, "approved", "executed", { message: msg });
+    return out.text(msg);
+  } catch (e) {
+    const err = e instanceof Error ? ((e as { userMessage?: string }).userMessage ?? e.message) : String(e);
+    await repo.transitionPending(a.id, "approved", "failed", { error: err });
+    await out.text(`⚠️ לא הצלחתי לבצע: ${err}\nהעברתי לצוות לבדיקה.`);
+    await notifyTeam(business, `ביצוע נכשל (${a.type}): ${err}`);
+  }
+}
+
+/** הודעה לצוות הסוכנות (AGENCY_ADMIN_PHONES), בוואטסאפ אם מוגדר, ובכל מקרה ביומן */
+export async function notifyTeam(business: repo.Business, text: string) {
+  await repo.addMessage(business.id, "system", `[לצוות] ${text}`, "system");
+  const phones = (process.env.AGENCY_ADMIN_PHONES ?? "").split(",").map((p) => p.trim()).filter(Boolean);
+  if (!phones.length) return;
+  const wa = await import("../channels/whatsapp");
+  if (!wa.whatsappConfigured()) return;
+  for (const phone of phones) await wa.sendText(phone, `🔔 ${business.name}: ${text}`).catch(() => wa.sendTemplate(phone, `${business.name}: ${text}`).catch(() => {}));
+}

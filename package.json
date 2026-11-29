@@ -1,26 +1,31 @@
 {
-  "name": "ad-studio",
+  "name": "marketing-agent",
   "version": "0.1.0",
   "private": true,
-  "description": "כלי פנימי: מקישור לאתר של לקוח לחבילת קמפיין ממומן (אסטרטגיה, טקסטים, תמונות)",
+  "description": "סוכן שיווק בוואטסאפ לעסקים: תיק עסק, מודעות בעברית, קמפיינים ב-Meta עם אישור, לידים, דוחות ותזכורות",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "NO_PROXY=127.0.0.1,localhost tsx --test tests/*.test.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "tsx": "^4.20.3",
     "typescript": "^5.9.3"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
+    "@electric-sql/pglite": "^0.6.1",
     "@fontsource/frank-ruhl-libre": "^5.3.0",
     "@fontsource/heebo": "^5.3.0",
+    "@napi-rs/canvas": "^1.2.1",
     "cheerio": "^1.2.0",
     "next": "^16.4.6",
+    "postgres": "^4.1.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zod": "^4.6.7"

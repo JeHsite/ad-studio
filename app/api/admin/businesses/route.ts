@@ -1,0 +1,15 @@
+import { NextResponse } from "next/server";
+import * as repo from "@/lib/db/repo";
+
+export const runtime = "nodejs";
+
+export async function GET() {
+  return NextResponse.json(await repo.listBusinesses());
+}
+
+export async function POST(req: Request) {
+  const { name, owner_phones, website } = (await req.json()) as { name?: string; owner_phones?: string[]; website?: string };
+  if (!name?.trim()) return NextResponse.json({ error: "חסר שם עסק" }, { status: 400 });
+  const b = await repo.createBusiness({ name: name.trim(), owner_phones: owner_phones?.filter(Boolean), profile: website ? { links: { website } } : {} });
+  return NextResponse.json(b);
+}

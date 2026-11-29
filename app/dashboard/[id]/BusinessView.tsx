@@ -1,0 +1,383 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { AssetInfo, Business, Campaign, ChatMessage, Lead, PendingAction, Task } from "@/lib/db/repo";
+
+interface Data {
+  business: Business;
+  messages: ChatMessage[];
+  pending: PendingAction[];
+  campaigns: Campaign[];
+  leads: Lead[];
+  tasks: Task[];
+  assets: AssetInfo[];
+}
+
+const TABS = ["שיחה", "תיק עסק", "אישורים", "קמפיינים", "לידים", "משימות", "חיבורים"] as const;
+type Tab = (typeof TABS)[number];
+
+const STATUS_HE: Record<string, string> = {
+  pending: "ממתין",
+  approved: "אושר",
+  rejected: "בוטל",
+  executed: "בוצע",
+  failed: "נכשל",
+  expired: "פג",
+  active: "פעיל",
+  paused: "מושהה",
+  demo: "הדגמה",
+  open: "פתוח",
+  done: "בוצע",
+  sent: "נשלח",
+};
+const TYPE_HE: Record<string, string> = { campaign_launch: "הפעלת קמפיין", budget_change: "שינוי תקציב", post_publish: "פרסום פוסט" };
+
+/** עיצוב בסגנון וואטסאפ: *הדגשה* */
+function waText(text: string): React.ReactNode[] {
+  return text.split(/(\*[^*\n]+\*)/g).map((part, i) =>
+    /^\*[^*\n]+\*$/.test(part) ? <b key={i}>{part.slice(1, -1)}</b> : part,
+  );
+}
+
+const fmt = (iso: string) => new Date(iso).toLocaleString("he-IL", { dateStyle: "short", timeStyle: "short" });
+
+export function BusinessView({ id, agentName }: { id: string; agentName: string }) {
+  const [data, setData] = useState<Data | null>(null);
+  const [tab, setTab] = useState<Tab>("שיחה");
+  const load = useCallback(() => fetch(`/api/admin/businesses/${id}`).then((r) => r.json()).then(setData), [id]);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  if (!data) return <main className="wrap"><p className="muted">טוען...</p></main>;
+  const b = data.business;
+  const openApprovals = data.pending.filter((p) => p.status === "pending").length;
+
+  return (
+    <main className="wrap">
+      <header className="top">
+        <h1>{b.name}</h1>
+        <span>{agentName} · {b.owner_phones.join(", ") || "אין מספר וואטסאפ"}</span>
+        <nav style={{ marginInlineStart: "auto" }} className="small">
+          <Link href="/dashboard">← כל הלקוחות</Link>
+        </nav>
+      </header>
+
+      <div className="tabs" role="tablist">
+        {TABS.map((t) => (
+          <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>
+            {t}
+            {t === "אישורים" && openApprovals ? ` (${openApprovals})` : ""}
+            {t === "לידים" && data.leads.length ? ` (${data.leads.length})` : ""}
+          </button>
+        ))}
+      </div>
+
+      {tab === "שיחה" && <Chat data={data} agentName={agentName} onUpdate={(messages) => { setData({ ...data, messages }); load(); }} />}
+      {tab === "תיק עסק" && <BusinessFile data={data} />}
+      {tab === "אישורים" && (
+        <div className="card">
+          <h2>בקשות אישור</h2>
+          {data.pending.length === 0 ? <p className="muted">אין עדיין.</p> : (
+            <table className="t">
+              <thead><tr><th>מתי</th><th>סוג</th><th>סטטוס</th><th>פרטים</th></tr></thead>
+              <tbody>
+                {data.pending.map((p) => (
+                  <tr key={p.id}>
+                    <td className="small">{fmt(p.created_at)}</td>
+                    <td>{TYPE_HE[p.type] ?? p.type}</td>
+                    <td><span className={`chip ${p.status === "executed" ? "ok" : p.status === "failed" ? "no" : ""}`}>{STATUS_HE[p.status]}</span></td>
+                    <td className="small">{String((p.payload as { name?: string; text?: string; campaign_name?: string }).name ?? (p.payload as { campaign_name?: string }).campaign_name ?? (p.payload as { text?: string }).text?.slice(0, 80) ?? "")}{p.result?.error ? <div className="err">{String(p.result.error)}</div> : null}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+      {tab === "קמפיינים" && (
+        <div className="card">
+          <h2>קמפיינים</h2>
+          {data.campaigns.length === 0 ? <p className="muted">עוד לא עלו קמפיינים.</p> : (
+            <table className="t">
+              <thead><tr><th>שם</th><th>יעד</th><th>תקציב יומי</th><th>סטטוס</th><th>מזהה Meta</th></tr></thead>
+              <tbody>
+                {data.campaigns.map((c) => (
+                  <tr key={c.id}>
+                    <td>{c.name}</td>
+                    <td>{c.objective}</td>
+                    <td>{c.daily_budget} ₪</td>
+                    <td><span className={`chip ${c.status === "active" ? "ok" : ""}`}>{STATUS_HE[c.status] ?? c.status}</span></td>
+                    <td className="small muted" dir="ltr">{c.meta_campaign_id}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+      {tab === "לידים" && (
+        <div className="card">
+          <h2>לידים</h2>
+          {data.leads.length === 0 ? <p className="muted">אין לידים עדיין. לידים מטופסי Meta נכנסים לכאן ונשלחים לבעל העסק בוואטסאפ מיד.</p> : (
+            <table className="t">
+              <thead><tr><th>מתי</th><th>שם</th><th>טלפון</th><th>מקור</th></tr></thead>
+              <tbody>
+                {data.leads.map((l) => (
+                  <tr key={l.id}>
+                    <td className="small">{fmt(l.created_at)}</td>
+                    <td>{String(l.data.full_name ?? l.data.name ?? "")}</td>
+                    <td dir="ltr" style={{ textAlign: "right" }}>{String(l.data.phone_number ?? l.data.phone ?? "")}</td>
+                    <td className="small muted">{l.source}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+      {tab === "משימות" && (
+        <div className="card">
+          <h2>משימות ותזכורות</h2>
+          {data.tasks.length === 0 ? <p className="muted">אין משימות.</p> : (
+            <table className="t">
+              <thead><tr><th>משימה</th><th>מתי</th><th>סטטוס</th></tr></thead>
+              <tbody>
+                {data.tasks.map((t) => (
+                  <tr key={t.id}><td>{t.text}</td><td className="small">{t.due_at ? fmt(t.due_at) : "—"}</td><td><span className="chip">{STATUS_HE[t.status]}</span></td></tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+      {tab === "חיבורים" && <Connections business={b} onSaved={load} />}
+    </main>
+  );
+}
+
+// ---------- סימולטור ----------
+
+function Chat({ data, agentName, onUpdate }: { data: Data; agentName: string; onUpdate: (m: ChatMessage[]) => void }) {
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [optimistic, setOptimistic] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const endRef = useRef<HTMLDivElement>(null);
+  const msgs = data.messages;
+
+  useEffect(() => {
+    // בדפדפנים חדשים scrollIntoView מחזיר Promise, ואסור להחזיר אותו מ-effect
+    endRef.current?.scrollIntoView({ block: "end" });
+  }, [msgs.length, busy]);
+
+  async function send(fields: Record<string, string | Blob>, preview: string) {
+    setBusy(true);
+    setError(null);
+    setOptimistic(preview);
+    const form = new FormData();
+    form.set("business_id", data.business.id);
+    for (const [k, v] of Object.entries(fields)) form.set(k, v);
+    try {
+      const res = await fetch("/api/admin/simulate", { method: "POST", body: form });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error);
+      onUpdate(json.messages);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "שגיאה");
+    } finally {
+      setBusy(false);
+      setOptimistic(null);
+    }
+  }
+
+  return (
+    <div className="card">
+      <div className="row" style={{ justifyContent: "space-between" }}>
+        <h2 style={{ margin: 0 }}>שיחה עם {agentName}</h2>
+        <span className="small muted">סימולטור: אותו סוכן כמו בוואטסאפ. הודעות מוואטסאפ האמיתי מופיעות כאן גם הן.</span>
+      </div>
+      <div className="chat" style={{ marginTop: 12 }}>
+        {msgs.length === 0 && !optimistic && (
+          <div className="bubble sys">
+            נסה: &quot;היי, בוא נכיר. האתר שלנו הוא {data.business.profile.links?.website ?? "..."}&quot;
+          </div>
+        )}
+        {msgs.map((m) => (
+          <div key={m.id} className={`bubble ${m.role === "user" ? "me" : m.role === "system" ? "sys" : "agent"}`}>
+            {m.extra?.image_asset_id && <img src={`/api/files/${m.extra.image_asset_id}`} alt="" />}
+            {waText(m.text)}
+            {m.extra?.buttons?.length ? (
+              <div className="waButtons">
+                {m.extra.buttons.map((btn) => (
+                  <button key={btn.id} disabled={busy} onClick={() => send({ button_id: btn.id, button_title: btn.title }, `[${btn.title}]`)}>
+                    {btn.title}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            <span className="time">{new Date(m.created_at).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" })}{m.channel === "whatsapp" ? " · וואטסאפ" : ""}</span>
+          </div>
+        ))}
+        {optimistic && <div className="bubble me">{optimistic}</div>}
+        {busy && <div className="typing">{agentName} מקלידה…</div>}
+        <div ref={endRef} />
+      </div>
+      {error && <div className="err">{error}</div>}
+      <form
+        className="composer"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (text.trim() && !busy) {
+            send({ text }, text);
+            setText("");
+          }
+        }}
+      >
+        <button type="button" className="ghost" onClick={() => fileRef.current?.click()} disabled={busy} title="שליחת תמונה או הקלטה">📎</button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*,audio/*"
+          hidden
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) send({ file: f, text }, f.type.startsWith("audio/") ? "🎤 הקלטה" : `🖼️ ${text || "תמונה"}`);
+            setText("");
+            e.target.value = "";
+          }}
+        />
+        <input type="text" placeholder="כתוב הודעה" value={text} onChange={(e) => setText(e.target.value)} disabled={busy} />
+        <button type="submit" disabled={busy || !text.trim()}>שלח</button>
+      </form>
+    </div>
+  );
+}
+
+// ---------- תיק עסק ----------
+
+function BusinessFile({ data }: { data: Data }) {
+  const p = data.business.profile;
+  const rows: [string, React.ReactNode][] = [
+    ["מה מוכרים", p.what_we_sell],
+    ["קהל", p.audience],
+    ["אזור", p.area],
+    ["טון", p.tone],
+    ["הצעות", p.offers],
+    ["מילים אסורות", p.forbidden?.join(", ")],
+    ["צבע מותג", p.brand_color && <span><span style={{ display: "inline-block", width: 14, height: 14, background: p.brand_color, borderRadius: 3, verticalAlign: -2 }} /> {p.brand_color}</span>],
+    ["קישורים", p.links && Object.entries(p.links).filter(([, v]) => v).map(([k, v]) => <div key={k} dir="ltr" style={{ textAlign: "right" }}>{k}: {v}</div>)],
+    ["סריקת אתר", p.website_scan_at && fmt(p.website_scan_at)],
+  ];
+  return (
+    <>
+      <div className="card">
+        <h2>תיק העסק</h2>
+        <p className="small muted" style={{ marginTop: 0 }}>הסוכן ממלא את התיק בעצמו מתוך השיחה ומסריקת האתר.</p>
+        <dl className="kv">
+          {rows.map(([k, v]) => (
+            <div key={k} style={{ display: "contents" }}>
+              <dt>{k}</dt>
+              <dd>{v || <span className="muted">—</span>}</dd>
+            </div>
+          ))}
+        </dl>
+        {p.notes?.length ? (
+          <>
+            <h3>זיכרון</h3>
+            <ul className="clean">{p.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>
+          </>
+        ) : null}
+      </div>
+      {p.products?.length ? (
+        <div className="card">
+          <h2>מוצרים ({p.products.length})</h2>
+          <div className="products">
+            {p.products.map((pr) => (
+              <div className="product" key={pr.url ?? pr.name}>
+                {pr.image && <img src={pr.image} alt={pr.name} loading="lazy" />}
+                <div>{pr.name}{pr.price ? <div className="muted">{pr.price} ₪</div> : null}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+      {data.assets.length ? (
+        <div className="card">
+          <h2>תמונות ומודעות</h2>
+          <div className="products">
+            {data.assets.map((a) => (
+              <div className="product" key={a.id}>
+                <img src={`/api/files/${a.id}`} alt="" loading="lazy" style={{ objectFit: "contain", background: "#fff" }} />
+                <div className="small">{{ logo: "לוגו", photo: "תמונה", upload: "נשלחה", ad: "מודעה" }[a.kind] ?? a.kind}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+// ---------- חיבורים והגדרות ----------
+
+function Connections({ business, onSaved }: { business: Business; onSaved: () => void }) {
+  const [f, setF] = useState({
+    name: business.name,
+    phones: business.owner_phones.join(", "),
+    ad_account_id: business.meta.ad_account_id ?? "",
+    page_id: business.meta.page_id ?? "",
+    ig_user_id: business.meta.ig_user_id ?? "",
+    max_daily_budget: business.settings.max_daily_budget?.toString() ?? "",
+    weekly_report: business.settings.weekly_report !== false,
+  });
+  const [saved, setSaved] = useState(false);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    await fetch(`/api/admin/businesses/${business.id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        name: f.name,
+        owner_phones: f.phones.split(",").map((x) => x.trim()).filter(Boolean),
+        meta: { ad_account_id: f.ad_account_id || undefined, page_id: f.page_id || undefined, ig_user_id: f.ig_user_id || undefined },
+        settings: { max_daily_budget: f.max_daily_budget ? Number(f.max_daily_budget) : undefined, weekly_report: f.weekly_report },
+      }),
+    });
+    setSaved(true);
+    setTimeout(() => setSaved(false), 1500);
+    onSaved();
+  }
+
+  const field = (key: keyof typeof f, label: string, hint?: string, ltr = true) => (
+    <div>
+      <label className="f">{label}</label>
+      <input type="text" dir={ltr ? "ltr" : "rtl"} value={String(f[key])} onChange={(e) => setF({ ...f, [key]: e.target.value })} />
+      {hint && <div className="small muted">{hint}</div>}
+    </div>
+  );
+
+  return (
+    <form className="card" onSubmit={save}>
+      <h2>חיבורים והגדרות</h2>
+      <div className="grid2">
+        {field("name", "שם העסק", undefined, false)}
+        {field("phones", "מספרי וואטסאפ של בעלי העסק", "מופרדים בפסיק. רק מהמספרים האלה הסוכן מקבל הוראות.")}
+        {field("ad_account_id", "חשבון מודעות (Ad Account ID)", "act_123... מתוך Business Settings של הלקוח, אחרי שקיבלתם גישת שותף")}
+        {field("page_id", "מזהה דף פייסבוק (Page ID)")}
+        {field("ig_user_id", "מזהה חשבון אינסטגרם עסקי", "אופציונלי, לפרסום פוסטים באינסטגרם")}
+        {field("max_daily_budget", "תקרת תקציב יומי (₪)", "הסוכן לא יציע קמפיין מעל הסכום הזה")}
+      </div>
+      <label className="row small" style={{ marginTop: 12, gap: 6 }}>
+        <input type="checkbox" checked={f.weekly_report} onChange={(e) => setF({ ...f, weekly_report: e.target.checked })} /> לשלוח דוח שבועי בוואטסאפ (ימי ראשון בבוקר)
+      </label>
+      <div className="row" style={{ marginTop: 14 }}>
+        <button type="submit">שמור</button>
+        {saved && <span className="chip ok">נשמר</span>}
+      </div>
+    </form>
+  );
+}
