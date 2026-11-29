@@ -1,5 +1,5 @@
 import * as cheerio from "cheerio";
-import { normalizeUrl, safeFetch } from "./safeFetch";
+import { fetchText, normalizeUrl } from "./safeFetch";
 import type { Product, SiteAnalysis, TrackingAudit } from "./types";
 
 const MAX_TEXT = 12000;
@@ -122,10 +122,9 @@ const PRODUCT_PATH = /\/(product|products|p|item|shop\/[^/]+\/[^/]+|מוצר)\/[
 
 export async function analyzeSite(rawUrl: string): Promise<SiteAnalysis> {
   const url = normalizeUrl(rawUrl);
-  const res = await safeFetch(url);
+  const { text: html, res } = await fetchText(url);
   if (!res.ok) throw new Error(`האתר החזיר שגיאה ${res.status}`);
   const finalUrl = new URL(res.url || url.href);
-  const html = await res.text();
   const $ = cheerio.load(html);
   const meta = (n: string) => $(`meta[name="${n}"]`).attr("content") ?? $(`meta[property="${n}"]`).attr("content");
 
@@ -166,9 +165,9 @@ export async function analyzeSite(rawUrl: string): Promise<SiteAnalysis> {
   const productLinks = [...links].filter((l) => PRODUCT_PATH.test(new URL(l).pathname)).slice(0, MAX_PRODUCT_PAGES);
   const pages = await Promise.allSettled(
     productLinks.map(async (l) => {
-      const r = await safeFetch(l, { timeoutMs: 15000 });
+      const { text, res: r } = await fetchText(l, undefined, 15000);
       if (!r.ok) return null;
-      return productFromPage(cheerio.load(await r.text()), new URL(l));
+      return productFromPage(cheerio.load(text), new URL(l));
     }),
   );
   for (const p of pages) {

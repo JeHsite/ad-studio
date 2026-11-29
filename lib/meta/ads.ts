@@ -6,7 +6,7 @@ export interface CampaignDraft {
   /** לאן הפונים מגיעים */
   destination: "website" | "whatsapp" | "lead_form";
   daily_budget_ils: number;
-  geo: { countries?: string[]; cities?: { key: string; radius_km?: number }[] };
+  geo: { countries?: string[]; cities?: { key: string; name?: string; radius_km?: number }[] };
   age_min: number;
   age_max: number;
   genders?: ("male" | "female")[];
@@ -33,6 +33,23 @@ const OBJECTIVE: Record<CampaignDraft["destination"], string> = {
 };
 
 const act = (id: string) => (id.startsWith("act_") ? id : `act_${id}`);
+
+/**
+ * התקציב נשלח ביחידות של מטבע החשבון. החשבון חייב להיות בשקלים, אחרת 50 ₪ היו הופכים ל-50$.
+ */
+const currencyCache = new Map<string, string>();
+export async function assertIlsAccount(adAccountId: string) {
+  const id = act(adAccountId);
+  let cur = currencyCache.get(id);
+  if (!cur) {
+    cur = (await graph<{ currency: string }>(`/${id}`, { params: { fields: "currency" } })).currency;
+    currencyCache.set(id, cur);
+  }
+  if (cur !== "ILS") {
+    const { MetaError } = await import("./client");
+    throw new MetaError(`ad account currency is ${cur}`, undefined, `חשבון המודעות מוגדר במטבע ${cur} ולא בשקלים. כדי למנוע טעות בתקציב, לא הפעלתי. הצוות יטפל.`);
+  }
+}
 
 export async function uploadAdImage(ids: MetaIds, png: Uint8Array): Promise<string> {
   if (!metaLive()) return demoId("hash");
@@ -80,6 +97,7 @@ export async function launchCampaign(ids: MetaIds, draft: CampaignDraft, media: 
     return { demo: true, campaign_id: demoId("campaign"), adset_id: demoId("adset"), ad_ids: media.map(() => demoId("ad")) };
   }
   const account = act(ids.ad_account_id);
+  await assertIlsAccount(account);
   const objective = OBJECTIVE[draft.destination];
 
   // תקציב ברמת הקמפיין (Advantage campaign budget), באגורות
@@ -114,7 +132,7 @@ export async function launchCampaign(ids: MetaIds, draft: CampaignDraft, media: 
   };
   if (draft.destination === "whatsapp") Object.assign(adsetParams, { destination_type: "WHATSAPP", optimization_goal: "CONVERSATIONS", promoted_object: { page_id: ids.page_id } });
   else if (draft.destination === "lead_form") Object.assign(adsetParams, { destination_type: "ON_AD", optimization_goal: "LEAD_GENERATION", promoted_object: { page_id: ids.page_id } });
-  else Object.assign(adsetParams, { optimization_goal: "LINK_CLICKS", destination_type: "WEBSITE" });
+  else Object.assign(adsetParams, { optimization_goal: "LANDING_PAGE_VIEWS", destination_type: "WEBSITE" });
   const adset = await graph<{ id: string }>(`/${account}/adsets`, { method: "POST", params: adsetParams });
 
   const formId = draft.destination === "lead_form" ? await createLeadForm(ids, draft) : undefined;
@@ -177,8 +195,9 @@ export async function setCampaignStatus(metaCampaignId: string, status: "ACTIVE"
   return { demo: false };
 }
 
-export async function setCampaignBudget(metaCampaignId: string, dailyIls: number) {
+export async function setCampaignBudget(metaCampaignId: string, dailyIls: number, adAccountId?: string) {
   if (!metaLive() || metaCampaignId.startsWith("demo_")) return { demo: true };
+  if (adAccountId) await assertIlsAccount(adAccountId);
   await graph(`/${metaCampaignId}`, { method: "POST", params: { daily_budget: Math.round(dailyIls * 100) } });
   return { demo: false };
 }

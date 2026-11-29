@@ -25,16 +25,15 @@ export async function buildAd(business: repo.Business, req: AdRequest): Promise<
   let base: Uint8Array | null = null;
   let mime = "image/png";
   if (req.image_asset_id) {
-    const a = await repo.getAsset(req.image_asset_id);
+    const a = await repo.getAsset(req.image_asset_id, business.id);
     if (!a || a.business_id !== business.id) throw new Error("התמונה לא נמצאה בתיק העסק");
     base = a.data;
     mime = a.mime;
   } else if (req.image_url) {
-    const { safeFetch } = await import("../safeFetch");
-    const res = await safeFetch(req.image_url);
-    if (!res.ok) throw new Error(`לא הצלחתי להוריד את התמונה (${res.status})`);
-    base = new Uint8Array(await res.arrayBuffer());
-    mime = res.headers.get("content-type") ?? "image/jpeg";
+    const { fetchBytes } = await import("../safeFetch");
+    const r = await fetchBytes(req.image_url);
+    base = r.data;
+    mime = r.contentType.startsWith("image/") ? r.contentType : "image/jpeg";
   }
 
   let usedAi = false;
@@ -45,8 +44,8 @@ export async function buildAd(business: repo.Business, req: AdRequest): Promise<
       aspect: req.aspect,
       referenceImageUrl: base ? dataUri(base, mime) : undefined,
     });
-    const res = await fetch(img.url, { signal: AbortSignal.timeout(60000) });
-    base = new Uint8Array(await res.arrayBuffer());
+    const { fetchBytes } = await import("../safeFetch");
+    base = (await fetchBytes(img.url)).data;
     usedAi = true;
     const { recordFalUsage } = await import("../usage");
     await recordFalUsage(business.id, "image");
@@ -79,16 +78,14 @@ export interface ReelRequest {
 
 async function loadBase(business: repo.Business, s: { image_asset_id?: string; image_url?: string }): Promise<Uint8Array | null> {
   if (s.image_asset_id) {
-    const a = await repo.getAsset(s.image_asset_id);
+    const a = await repo.getAsset(s.image_asset_id, business.id);
     if (!a || a.business_id !== business.id) throw new Error("התמונה לא נמצאה בתיק העסק");
     if (a.mime.startsWith("video/")) throw new Error("סצנה צריכה תמונה, לא סרטון");
     return a.data;
   }
   if (s.image_url) {
-    const { safeFetch } = await import("../safeFetch");
-    const res = await safeFetch(s.image_url);
-    if (!res.ok) throw new Error(`לא הצלחתי להוריד את התמונה (${res.status})`);
-    return new Uint8Array(await res.arrayBuffer());
+    const { fetchBytes } = await import("../safeFetch");
+    return (await fetchBytes(s.image_url)).data;
   }
   return null;
 }

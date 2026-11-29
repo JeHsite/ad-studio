@@ -48,8 +48,10 @@ export async function handleMessage(business: repo.Business, msg: IncomingMessag
     if (msg.kind === "text") userText = msg.text;
     else if (msg.kind === "button") userText = msg.title;
     else if (msg.kind === "image") {
-      const assetId = await repo.saveAsset(business.id, "upload", msg.mime, msg.data, { caption: msg.caption });
-      image = { data: msg.data, mime: msg.mime };
+      const { normalizeImage } = await import("../render/server");
+      const norm = await normalizeImage(msg.data, msg.mime);
+      const assetId = await repo.saveAsset(business.id, "upload", norm.mime, norm.data, { caption: msg.caption });
+      image = norm;
       userText = `${msg.caption ?? ""}\n[שלחתי תמונה, נשמרה בתיק: ${assetId}]`.trim();
     } else {
       try {

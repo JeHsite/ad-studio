@@ -168,9 +168,13 @@ export async function markReadTyping(messageId: string) {
   }).catch(() => {});
 }
 
+export const MAX_MEDIA_BYTES = 16_000_000;
+
 export async function downloadMedia(mediaId: string): Promise<{ data: Uint8Array; mime: string }> {
-  const meta = await graph<{ url: string; mime_type: string }>(`/${mediaId}`, { method: "GET" });
+  const meta = await graph<{ url: string; mime_type: string; file_size?: number }>(`/${mediaId}`, { method: "GET" });
+  if (meta.file_size && meta.file_size > MAX_MEDIA_BYTES) throw new Error(`הקובץ גדול מדי (${Math.round(meta.file_size / 1e6)}MB). אפשר לשלוח עד 16MB`);
   const res = await fetch(meta.url, { headers: { Authorization: `Bearer ${process.env.WHATSAPP_TOKEN}` }, signal: AbortSignal.timeout(30000) });
   if (!res.ok) throw new Error(`הורדת מדיה מוואטסאפ נכשלה (${res.status})`);
-  return { data: new Uint8Array(await res.arrayBuffer()), mime: meta.mime_type };
+  const { readCapped } = await import("../safeFetch");
+  return { data: await readCapped(res, MAX_MEDIA_BYTES), mime: meta.mime_type };
 }

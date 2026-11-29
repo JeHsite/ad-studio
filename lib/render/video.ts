@@ -74,6 +74,9 @@ export async function renderReel(input: ReelInput): Promise<{ mp4: Buffer; poste
     ff.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg נכשל (${code}): ${stderr.slice(-400)}`))));
   });
 
+  // אם ffmpeg נסגר באמצע, כתיבה לצינור זורקת EPIPE: תופסים אותה, והשגיאה האמיתית מגיעה מ-done
+  let pipeError: Error | null = null;
+  ff.stdin.on("error", (e) => (pipeError = e));
   const canvas = createCanvas(W, H);
   const ctx = canvas.getContext("2d");
   const drawScene = (i: number, t: number, alpha: number) => {
@@ -95,8 +98,9 @@ export async function renderReel(input: ReelInput): Promise<{ mp4: Buffer; poste
     drawScene(i, t, 1);
     // מעבר רך לסצנה הבאה
     if (i < stills.length - 1 && t > dur - FADE) drawScene(i + 1, 0, (t - (dur - FADE)) / FADE);
+    if (pipeError) break;
     const buf = canvas.data();
-    if (!ff.stdin.write(buf)) await new Promise((r) => ff.stdin.once("drain", r));
+    if (!ff.stdin.write(buf)) await Promise.race([new Promise((r) => ff.stdin.once("drain", r)), done]);
   }
   ff.stdin.end();
   await done;

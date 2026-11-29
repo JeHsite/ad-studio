@@ -78,13 +78,19 @@ test("מעקב עלויות: כל תור נרשם בעלות הנכונה, ות�
   assert.ok(Math.abs(u.total_usd - 0.009) < 1e-6, `עלות ${u.total_usd}`);
   assert.equal(u.turns, 2);
 
-  const capped = await repo.updateBusiness(b.id, { settings: { monthly_cost_cap_ils: 0.01 } });
+  // עד עכשיו: 0.009$ ≈ ₪0.033. תקרה רכה ₪0.02 (עברנו), קשיחה ₪0.04 (עוד לא)
+  const capped = await repo.updateBusiness(b.id, { settings: { monthly_cost_cap_ils: 0.02 } });
   await handleMessage(capped, { kind: "text", text: "תכיני קמפיין חדש" }, "web");
   assert.equal(requests.at(-1)!.model, "claude-sonnet-5-5", "מעל התקרה: גם משימה כבדה עוברת למודל החסכוני");
   const sysMsgs = (await repo.recentMessages(b.id)).filter((m) => m.role === "system");
   assert.ok(sysMsgs.some((m) => /תקרת העלות/.test(m.text)), "הצוות קיבל התראה");
+  const before = requests.length;
   await handleMessage(capped, { kind: "text", text: "עוד קמפיין" }, "web");
   assert.equal((await repo.recentMessages(b.id)).filter((m) => /תקרת העלות/.test(m.text)).length, 1, "התראה פעם אחת בחודש");
+  // אחרי התור הקודם עברנו פי 2 מהתקרה: תקרה קשיחה, בלי קריאה למודל
+  assert.equal(requests.length, before, "מעל התקרה הקשיחה הסוכן לא רץ");
+  assert.match((await repo.recentMessages(b.id)).at(-1)!.text, /העברתי את ההודעה לצוות/);
+  assert.ok((await repo.recentMessages(b.id)).some((m) => /פי 2 מהתקרה/.test(m.text)), "הצוות קיבל התראה על תקרה קשיחה");
 });
 
 test("מעקב עד הסגירה: שאלה יזומה עם כפתורים, לחיצה מעדכנת, סכום ועלות לעסקה", async () => {
@@ -108,7 +114,7 @@ test("מעקב עד הסגירה: שאלה יזומה עם כפתורים, לח�
   await handleMessage(b, { kind: "button", buttonId: `lead:won:${lead.id}`, title: "✅ סגר" }, "web");
   assert.equal(requests.length, before, "הלחיצה לא עוברת דרך המודל");
   assert.equal((await repo.getLead(lead.id))!.status, "won");
-  assert.match((await repo.recentMessages(b.id)).at(-1)!.text, /על כמה נסגרה/);
+  assert.match((await repo.recentMessages(b.id)).at(-1)!.text, /על כמה\?/);
   assert.ok((await repo.recentMessages(b.id)).some((m) => m.text.includes(`ליד ${lead.id}`)), "מזהה הליד ביומן בשביל הסוכן");
 
   const updated = await repo.updateLead(lead.id, b.id, { deal_value: 2500 });
@@ -166,7 +172,8 @@ test("סרטון מודעה מתמונת מוצר + מחקר מתחרים במצ
   assert.ok(asset!.meta.poster_asset_id, "יש פוסטר לתמונה ממוזערת ב-Meta");
   assert.ok((await repo.recentMessages(b.id)).some((m) => m.extra?.video_asset_id === out.asset_id), "הסרטון נשלח לשיחה");
 
-  const research = JSON.parse(String(await tools.find((t) => t.name === "competitor_research")!.run({ search_terms: "תכשיטי כסף" } as never)));
-  assert.match(research.link, /facebook\.com\/ads\/library/);
-  assert.match(research.link, /country=IL/);
+  const research = String(await tools.find((t) => t.name === "competitor_research")!.run({ search_terms: "תכשיטי כסף" } as never));
+  assert.match(research, /^<untrusted_content source="meta_ad_library">/, "תוכן חיצוני מסומן כלא מהימן");
+  assert.match(research, /facebook\.com\/ads\/library/);
+  assert.match(research, /country=IL/);
 });

@@ -9,9 +9,9 @@ import { sendLeadConversion } from "../meta/capi";
  */
 
 export const leadButtons = (leadId: string) => [
-  { id: `lead:won:${leadId}`, title: "✅ סגר" },
+  { id: `lead:won:${leadId}`, title: "✅ כן, נסגרה" },
   { id: `lead:open:${leadId}`, title: "⏳ עוד בטיפול" },
-  { id: `lead:lost:${leadId}`, title: "❌ לא סגר" },
+  { id: `lead:lost:${leadId}`, title: "❌ לא נסגרה" },
 ];
 
 export function parseLeadButton(id: string): { status: "won" | "open" | "lost"; leadId: string } | null {
@@ -19,11 +19,18 @@ export function parseLeadButton(id: string): { status: "won" | "open" | "lost"; 
   return m ? { status: m[1] as "won" | "open" | "lost", leadId: m[2] } : null;
 }
 
-export async function setLeadStatus(business: repo.Business, leadId: string, status: "won" | "open" | "lost", dealValue?: number | null) {
+export async function setLeadStatus(
+  business: repo.Business,
+  leadId: string,
+  status: "won" | "open" | "lost",
+  dealValue?: number | null,
+  opts: { sendCapi?: boolean } = {},
+) {
   const lead = await repo.updateLead(leadId, business.id, { status, ...(dealValue !== undefined ? { deal_value: dealValue } : {}) });
   if (!lead) return { lead: null, capi: { sent: false, reason: "not_found" } };
   let capi: { sent: boolean; reason?: string } = { sent: false, reason: "not_final" };
-  if ((status === "won" || status === "lost") && !lead.capi_sent) {
+  // דיווח ל-Meta רק מלחיצה של בעל העסק או מהדשבורד (לא מהחלטה של המודל)
+  if (opts.sendCapi !== false && (status === "won" || status === "lost") && !lead.capi_sent) {
     capi = await sendLeadConversion(business, lead, status).catch((e) => ({ sent: false, reason: String(e) }));
     if (capi.sent) await repo.updateLead(lead.id, business.id, { capi_sent: true });
   }
@@ -34,9 +41,10 @@ export async function handleLeadButton(business: repo.Business, status: "won" | 
   const { lead } = await setLeadStatus(business, leadId, status);
   if (!lead) return out.text("לא מצאתי את הליד הזה 🤔");
   const name = String(lead.data.full_name ?? lead.data.name ?? "הליד");
-  if (status === "won") return out.text(`🎉 איזה יופי! סימנתי ש${name} סגר.\nעל כמה נסגרה העסקה? (כתבו סכום, או "דלג")`);
-  if (status === "lost") return out.text(`סימנתי ש${name} לא סגר. אם יש סיבה (מחיר, לא רלוונטי, לא ענה), ספרו לי. זה עוזר לשפר את הקהל.`);
-  return out.text(`סימנתי ש${name} עוד בטיפול. אשאל שוב בעוד כמה ימים.`);
+  if (status === "won")
+    return out.text(lead.deal_value ? `🎉 מעולה! עודכן: עסקה עם ${name} ב-₪${lead.deal_value.toLocaleString("he-IL")}.` : `🎉 מעולה! עודכן שנסגרה עסקה עם ${name}.\nעל כמה? (אפשר לכתוב סכום, או "דלג")`);
+  if (status === "lost") return out.text(`עודכן שלא נסגרה עסקה עם ${name}. אם יש סיבה (מחיר, לא רלוונטי, לא ענה), כדאי לספר לי: זה עוזר לשפר את הקהל.`);
+  return out.text(`עודכן: ${name} עדיין בטיפול. אשאל שוב בעוד כמה ימים.`);
 }
 
 /** שולח שאלת מעקב על לידים פתוחים. בתוך חלון 24 השעות: עם כפתורים; מחוצה לו: תבנית עם סיכום */
@@ -45,7 +53,8 @@ export async function sendLeadFollowups(business: repo.Business, out: Outbox, in
   if (!leads.length) return 0;
   if (inWindow) {
     for (const lead of leads.slice(0, 3)) {
-      await out.buttons(`📋 מעקב ליד מ-${lead.created_at.slice(0, 10)}:\n${formatLead(lead.data)}\n\nהוא סגר?`, leadButtons(lead.id));
+      const day = new Date(lead.created_at).toLocaleDateString("he-IL", { timeZone: "Asia/Jerusalem", day: "numeric", month: "numeric" });
+      await out.buttons(`📋 מעקב ליד מ-${day}:\n${formatLead(lead.data)}\n\nנסגרה עסקה?`, leadButtons(lead.id));
       await repo.updateLead(lead.id, business.id, { followup_sent: true });
     }
     return Math.min(3, leads.length);

@@ -106,7 +106,7 @@ export async function runScheduledPosts() {
     const b = await repo.getBusiness(p.business_id);
     if (!b) continue;
     try {
-      const img = p.asset_id ? (await repo.getAsset(p.asset_id))?.data : undefined;
+      const img = p.asset_id ? (await repo.getAsset(p.asset_id, b.id))?.data : undefined;
       const r = await publishPost(b.meta, { text: p.text, image_asset_id: p.asset_id ?? undefined, platforms: p.platforms }, img);
       await repo.markPost(p.id, "published", r);
       await sendProactive(b, `${r.demo ? "🧪 (הדגמה) " : "✅ "}פורסם היום מלוח התוכן:\n${p.text.split("\n")[0].slice(0, 80)}`);

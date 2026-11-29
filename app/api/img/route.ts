@@ -1,4 +1,4 @@
-import { safeFetch } from "@/lib/safeFetch";
+import { MAX_IMAGE_BYTES, readCapped, safeFetch } from "@/lib/safeFetch";
 
 export const runtime = "nodejs";
 
@@ -13,9 +13,8 @@ export async function GET(req: Request) {
     const res = await safeFetch(src, { timeoutMs: 20000 });
     const type = res.headers.get("content-type") ?? "";
     if (!res.ok || !type.startsWith("image/")) return new Response("not an image", { status: 502 });
-    const len = Number(res.headers.get("content-length") ?? 0);
-    if (len > 15_000_000) return new Response("too large", { status: 413 });
-    return new Response(res.body, {
+    const body = await readCapped(res, MAX_IMAGE_BYTES);
+    return new Response(Buffer.from(body), {
       headers: { "content-type": type, "cache-control": "public, max-age=86400" },
     });
   } catch {

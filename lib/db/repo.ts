@@ -245,9 +245,12 @@ export async function saveAsset(businessId: string, kind: string, mime: string, 
   return id;
 }
 
-export async function getAsset(id: string): Promise<(AssetInfo & { business_id: string; data: Uint8Array }) | null> {
+/** businessId: כשמגיע מבחוץ (המודל, כפתור) חובה לוודא שהנכס שייך לעסק */
+export async function getAsset(id: string, businessId?: string): Promise<(AssetInfo & { business_id: string; data: Uint8Array }) | null> {
   const db = await getDb();
-  const [r] = await db.query("select * from assets where id = $1", [id]);
+  const [r] = businessId
+    ? await db.query("select * from assets where id = $1 and business_id = $2", [id, businessId])
+    : await db.query("select * from assets where id = $1", [id]);
   if (!r) return null;
   return { ...(r as any), data: new Uint8Array(r.data as Uint8Array), created_at: toIso(r.created_at)! };
 }
@@ -424,6 +427,12 @@ export async function monthUsage(businessId: string): Promise<{ total_usd: numbe
     if (r.kind === "agent_turn") turns = r.n;
   }
   return { total_usd, by_kind, turns };
+}
+
+export async function turnsLastHour(businessId: string): Promise<number> {
+  const db = await getDb();
+  const [r] = await db.query("select count(*)::int as n from usage_events where business_id = $1 and kind = 'agent_turn' and created_at > now() - interval '1 hour'", [businessId]);
+  return (r as { n: number }).n;
 }
 
 export async function allMonthUsage(): Promise<Record<string, number>> {

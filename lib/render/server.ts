@@ -1,7 +1,7 @@
 import path from "node:path";
 import { createCanvas, GlobalFonts, loadImage, type Image } from "@napi-rs/canvas";
 import { drawAd, type Aspect, type FontFamily, type Overlay, type Template } from "../compose-core";
-import { safeFetch } from "../safeFetch";
+import { fetchBytes } from "../safeFetch";
 
 let fontsReady = false;
 
@@ -20,9 +20,26 @@ function ensureFonts() {
 
 export async function loadImageFrom(src: string | Uint8Array): Promise<Image> {
   if (typeof src !== "string") return loadImage(Buffer.from(src));
-  const res = await safeFetch(src, { timeoutMs: 20000 });
-  if (!res.ok) throw new Error(`טעינת תמונה נכשלה (${res.status})`);
-  return loadImage(Buffer.from(await res.arrayBuffer()));
+  return loadImage(Buffer.from((await fetchBytes(src)).data));
+}
+
+/**
+ * מקטין תמונה גדולה (צילום מהטלפון יכול להגיע ל-10MB): נשמרת קטנה יותר ב-DB,
+ * ועוברת את מגבלת 5MB של Claude לתמונות. תמונה קטנה מספיק חוזרת כמו שהיא.
+ */
+export async function normalizeImage(data: Uint8Array, mime: string, maxSide = 1600): Promise<{ data: Uint8Array; mime: string }> {
+  if (!/^image\/(png|jpeg|webp|gif)$/.test(mime)) return { data, mime };
+  try {
+    const img = await loadImage(Buffer.from(data));
+    const side = Math.max(img.width, img.height);
+    if (side <= maxSide && data.byteLength <= 3_000_000) return { data, mime };
+    const scale = Math.min(1, maxSide / side);
+    const c = createCanvas(Math.round(img.width * scale), Math.round(img.height * scale));
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    return { data: new Uint8Array(c.toBuffer("image/jpeg", 85)), mime: "image/jpeg" };
+  } catch {
+    return { data, mime };
+  }
 }
 
 export interface RenderInput {
