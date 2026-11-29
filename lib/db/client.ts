@@ -31,7 +31,9 @@ async function createDb(): Promise<Db> {
     return db;
   }
   const { PGlite } = await import("@electric-sql/pglite");
-  const dir = process.env.PGLITE_DIR || path.join(process.cwd(), ".data/pg");
+  // ב-Vercel רק /tmp ניתן לכתיבה, והוא נמחק מדי פעם: זמני בלבד עד שמגדירים DATABASE_URL
+  const dir = process.env.PGLITE_DIR || (process.env.VERCEL ? "/tmp/agent-pg" : path.join(process.cwd(), ".data/pg"));
+  if (process.env.VERCEL) console.warn("DATABASE_URL לא מוגדר: הנתונים נשמרים זמנית ב-/tmp ויימחקו");
   const pg = await PGlite.create(dir);
   await pg.exec(schemaSql());
   return {
