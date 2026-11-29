@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -17,6 +18,24 @@ function schemaSql(): string {
   return readFileSync(path.join(process.cwd(), "lib/db/schema.sql"), "utf8");
 }
 
+/**
+ * הסכמה רצה רק כשהיא השתנתה (לפי hash), ולא בכל הפעלה קרה של שרת:
+ * פקודות ALTER נועלות טבלאות, ובעומס של הרבה הפעלות במקביל זה חוסם תעבורה.
+ */
+async function migrate(run: (sql: string) => Promise<unknown>, query: (q: string, p?: unknown[]) => Promise<Record<string, unknown>[]>) {
+  const sql = schemaSql();
+  const hash = createHash("sha256").update(sql).digest("hex").slice(0, 16);
+  try {
+    const [row] = await query("select value from app_meta where key = 'schema_hash'");
+    if (row?.value === hash) return;
+  } catch {
+    /* הטבלה עוד לא קיימת: הרצה ראשונה */
+  }
+  await run(sql);
+  await run("create table if not exists app_meta (key text primary key, value text not null)");
+  await query("insert into app_meta (key, value) values ('schema_hash', $1) on conflict (key) do update set value = excluded.value", [hash]);
+}
+
 async function createDb(): Promise<Db> {
   const url = process.env.DATABASE_URL;
   if (url) {
@@ -27,7 +46,7 @@ async function createDb(): Promise<Db> {
         return (await sql.unsafe(q, params as never[])) as never;
       },
     };
-    await sql.unsafe(schemaSql());
+    await migrate((q) => sql.unsafe(q), (q, p = []) => sql.unsafe(q, p as never[]) as never);
     return db;
   }
   const { PGlite } = await import("@electric-sql/pglite");
@@ -35,7 +54,7 @@ async function createDb(): Promise<Db> {
   const dir = process.env.PGLITE_DIR || (process.env.VERCEL ? "/tmp/agent-pg" : path.join(process.cwd(), ".data/pg"));
   if (process.env.VERCEL) console.warn("DATABASE_URL לא מוגדר: הנתונים נשמרים זמנית ב-/tmp ויימחקו");
   const pg = await PGlite.create(dir);
-  await pg.exec(schemaSql());
+  await migrate((q) => pg.exec(q), async (q, p = []) => (await pg.query(q, p as never[])).rows as never);
   return {
     async query(q, params = []) {
       const r = await pg.query(q, params as never[]);
@@ -45,9 +64,15 @@ async function createDb(): Promise<Db> {
 }
 
 export function getDb(): Promise<Db> {
-  // שומרים על מופע יחיד גם בין טעינות חמות של Next.js בפיתוח
+  // מופע יחיד גם בין טעינות חמות של Next.js בפיתוח. אם החיבור נכשל, לא שומרים את הכישלון: הקריאה הבאה תנסה שוב
   const g = globalThis as unknown as { __agentDb?: Promise<Db> };
-  if (!g.__agentDb) g.__agentDb = dbPromise ??= createDb();
+  if (!g.__agentDb) {
+    g.__agentDb = dbPromise ??= createDb();
+    g.__agentDb.catch(() => {
+      g.__agentDb = undefined;
+      dbPromise = null;
+    });
+  }
   return g.__agentDb;
 }
 

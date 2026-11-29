@@ -145,18 +145,46 @@ export async function sendButtons(to: string, body: string, buttons: { id: strin
   });
 }
 
-/** הודעה יזומה מחוץ לחלון 24 השעות: חייבת תבנית מאושרת */
+/**
+ * תבניות מאושרות להודעות יזומות מחוץ לחלון 24 השעות. לכל סוג תבנית משלו (Utility), עם משתנים וכפתורי
+ * תשובה מהירה. סוג שאין לו תבנית מוגדרת נופל לתבנית הכללית. הטקסטים המומלצים לכל תבנית: README.
+ */
+export type TemplateKind = "generic" | "lead" | "followup" | "alert" | "reminder" | "report" | "welcome";
+
+const TEMPLATE_ENV: Record<TemplateKind, string> = {
+  generic: "WHATSAPP_TEMPLATE_NAME",
+  lead: "WA_TPL_LEAD",
+  followup: "WA_TPL_FOLLOWUP",
+  alert: "WA_TPL_ALERT",
+  reminder: "WA_TPL_REMINDER",
+  report: "WA_TPL_REPORT",
+  welcome: "WA_TPL_WELCOME",
+};
+
+/** וואטסאפ דוחה משתנה תבנית עם ירידות שורה, טאבים או יותר מ-4 רווחים ברצף */
+const tplParam = (t: string) => t.replace(/[\n\r\t]+/g, " · ").replace(/ {4,}/g, "   ").trim().slice(0, 1000) || "-";
+
+export async function sendTemplateFor(
+  to: string,
+  kind: TemplateKind,
+  params: string[],
+  opts: { fallbackText?: string; quickReplies?: string[] } = {},
+) {
+  const specific = kind !== "generic" ? process.env[TEMPLATE_ENV[kind]] : undefined;
+  const name = specific || process.env.WHATSAPP_TEMPLATE_NAME;
+  if (!name) throw new Error("אין תבנית מאושרת להודעה מחוץ לחלון 24 השעות (WHATSAPP_TEMPLATE_NAME)");
+  const bodyParams = specific ? params : [opts.fallbackText ?? params.join(" · ")];
+  const components: Record<string, unknown>[] = [{ type: "body", parameters: bodyParams.map((t) => ({ type: "text", text: tplParam(t) })) }];
+  if (specific && opts.quickReplies?.length)
+    opts.quickReplies.forEach((payload, i) =>
+      components.push({ type: "button", sub_type: "quick_reply", index: String(i), parameters: [{ type: "payload", payload }] }),
+    );
+  await send(to, { type: "template", template: { name, language: { code: process.env.WHATSAPP_TEMPLATE_LANG || "he" }, components } });
+}
+
+/** תאימות לאחור: תבנית כללית עם טקסט אחד */
 export async function sendTemplate(to: string, text: string) {
-  const name = process.env.WHATSAPP_TEMPLATE_NAME;
-  if (!name) throw new Error("אין תבנית מאושרת (WHATSAPP_TEMPLATE_NAME) להודעה מחוץ לחלון 24 השעות");
-  await send(to, {
-    type: "template",
-    template: {
-      name,
-      language: { code: process.env.WHATSAPP_TEMPLATE_LANG || "he" },
-      components: [{ type: "body", parameters: [{ type: "text", text: text.replace(/\s*\n\s*/g, " · ").slice(0, 1000) }] }],
-    },
-  });
+  await sendTemplateFor(to, "generic", [text]);
 }
 
 /** מסמן כנקרא ומציג "מקליד..." בזמן שהסוכן חושב */

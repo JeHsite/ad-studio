@@ -124,7 +124,7 @@ export interface Task {
   business_id: string;
   text: string;
   due_at: string | null;
-  status: "open" | "done" | "sent";
+  status: "open" | "sending" | "sent" | "done" | "failed";
   created_at: string;
 }
 
@@ -213,6 +213,33 @@ export async function touchInbound(id: string): Promise<void> {
 export async function addMessage(businessId: string, role: ChatMessage["role"], text: string, channel = "whatsapp", extra: MessageExtra = {}): Promise<void> {
   const db = await getDb();
   await db.query("insert into messages (business_id, role, text, channel, extra) values ($1, $2, $3, $4, $5)", [businessId, role, text, channel, extra]);
+}
+
+/** מבטל סימון של אירוע שהטיפול בו נכשל, כדי שאפשר יהיה לטפל בו שוב */
+export async function releaseEvent(id: string): Promise<void> {
+  const db = await getDb();
+  await db.query("delete from processed_events where id = $1", [id]);
+}
+
+/**
+ * נעילה לכל עסק שעובדת בין מופעי שרת (Vercel מריץ כמה במקביל).
+ * מחזיר true אם נרכשה. נעילה שפג תוקפה (שרת שנפל באמצע) נלקחת אוטומטית.
+ */
+export async function tryLock(businessId: string, holder: string, ttlSec = 280): Promise<boolean> {
+  const db = await getDb();
+  const rows = await db.query(
+    `insert into business_locks (business_id, locked_until, holder) values ($1, now() + make_interval(secs => $3), $2)
+     on conflict (business_id) do update set locked_until = excluded.locked_until, holder = excluded.holder
+       where business_locks.locked_until < now()
+     returning holder`,
+    [businessId, holder, ttlSec],
+  );
+  return rows.length > 0;
+}
+
+export async function unlock(businessId: string, holder: string): Promise<void> {
+  const db = await getDb();
+  await db.query("delete from business_locks where business_id = $1 and holder = $2", [businessId, holder]);
 }
 
 /** true אם האירוע חדש (ומסמן אותו), false אם כבר טופל */
@@ -487,6 +514,12 @@ export async function duePosts(): Promise<ScheduledPost[]> {
   return rows.map(rowPost);
 }
 
+export async function claimPost(id: string): Promise<boolean> {
+  const db = await getDb();
+  const rows = await db.query("update scheduled_posts set status = 'publishing' where id = $1 and status = 'approved' returning id", [id]);
+  return rows.length > 0;
+}
+
 export async function markPost(id: string, status: ScheduledPost["status"], result: Record<string, unknown>): Promise<void> {
   const db = await getDb();
   await db.query("update scheduled_posts set status = $2, result = $3 where id = $1", [id, status, result]);
@@ -531,9 +564,47 @@ export async function setTaskStatus(id: string, businessId: string, status: Task
   return rows.length > 0;
 }
 
-/** תזכורות שהגיע זמנן, בכל העסקים (לקרון) */
-export async function dueReminders(): Promise<Task[]> {
+/** תפיסה אטומית של תזכורת לפני שליחה: רק מי שתפס שולח (מונע כפילות כשהקרון רץ פעמיים) */
+export async function claimTask(id: string): Promise<boolean> {
   const db = await getDb();
-  const rows = await db.query("select * from tasks where status = 'open' and due_at is not null and due_at <= now() order by due_at limit 100");
+  const rows = await db.query("update tasks set status = 'sending', attempts = attempts + 1 where id = $1 and status = 'open' returning id", [id]);
+  return rows.length > 0;
+}
+
+export async function finishTask(id: string, ok: boolean): Promise<void> {
+  const db = await getDb();
+  // כשל: חוזרת ל-open לניסיון הבא, עד 3 ניסיונות
+  await db.query(
+    `update tasks set status = case when $2 then 'sent' when attempts >= 3 then 'failed' else 'open' end where id = $1`,
+    [id, ok],
+  );
+}
+
+/** תזכורות שהגיע זמנן, בכל העסקים (לקרון) */
+export async function dueReminders(businessId?: string): Promise<Task[]> {
+  const db = await getDb();
+  const rows = await db.query(
+    `select * from tasks where status = 'open' and due_at is not null and due_at <= now() ${businessId ? "and business_id = $1" : ""} order by due_at limit 100`,
+    businessId ? [businessId] : [],
+  );
   return rows.map((r) => ({ ...(r as any), due_at: toIso(r.due_at), created_at: toIso(r.created_at)! }));
+}
+
+// ---------- יומן פעילות ----------
+
+export type ActivityKind = "ad" | "video" | "post" | "pause" | "campaign" | "lead_forwarded";
+
+export async function logActivity(businessId: string, kind: ActivityKind, meta: Record<string, unknown> = {}): Promise<void> {
+  const db = await getDb();
+  await db.query("insert into activity (business_id, kind, meta) values ($1, $2, $3)", [businessId, kind, meta]);
+}
+
+export async function workSummary(businessId: string, sinceIso: string, untilIso?: string) {
+  const db = await getDb();
+  const rows = (await db.query(
+    `select kind, count(*)::int as n from activity where business_id = $1 and created_at >= $2 and created_at < coalesce($3::timestamptz, now() + interval '1 day') group by kind`,
+    [businessId, sinceIso, untilIso ?? null],
+  )) as { kind: ActivityKind; n: number }[];
+  const n = (k: ActivityKind) => rows.find((r) => r.kind === k)?.n ?? 0;
+  return { ads: n("ad"), videos: n("video"), posts: n("post"), paused: n("pause"), campaigns: n("campaign"), leads_forwarded: n("lead_forwarded") };
 }

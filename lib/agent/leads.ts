@@ -59,8 +59,21 @@ export async function sendLeadFollowups(business: repo.Business, out: Outbox, in
     }
     return Math.min(3, leads.length);
   }
+  // מחוץ לחלון: אם יש תבנית מעקב עם כפתורים, שולחים אותה לכל ליד (עד 3); אחרת סיכום אחד
   const { sendProactive } = await import("../channels/outbox");
-  await sendProactive(business, `יש ${leads.length} לידים שמחכים לעדכון אם סגרו. כתבו "לידים" ואעבור איתך עליהם.`);
+  if (process.env.WA_TPL_FOLLOWUP) {
+    for (const lead of leads.slice(0, 3)) {
+      const name = String(lead.data.full_name ?? lead.data.name ?? "הליד");
+      await sendProactive(business, `📋 נסגרה עסקה עם ${name}?`, {
+        kind: "followup",
+        params: [name],
+        quickReplies: leadButtons(lead.id).map((x) => x.id),
+      });
+      await repo.updateLead(lead.id, business.id, { followup_sent: true });
+    }
+    return Math.min(3, leads.length);
+  }
+  await sendProactive(business, `יש ${leads.length} לידים שמחכים לעדכון אם נסגרו. כתבו "לידים" ונעבור עליהם יחד.`);
   for (const lead of leads) await repo.updateLead(lead.id, business.id, { followup_sent: true });
   return leads.length;
 }

@@ -89,7 +89,7 @@ async function execute(business: repo.Business, a: repo.PendingAction): Promise<
       daily_budget: d.daily_budget_ils,
       data: { draft: d, ad_ids: r.ad_ids },
     });
-    void c;
+    await repo.logActivity(business.id, "campaign", { campaign_id: c.id, demo: r.demo });
     return r.demo
       ? `🧪 הקמפיין "${d.name}" נשמר, אבל עוד לא עלה ל-Meta כי חשבון המודעות עדיין לא מחובר. הצוות ישלים את החיבור ואז נפעיל.`
       : `🚀 הקמפיין "${d.name}" עלה ורץ. Meta בודקת את המודעות (בדרך כלל עד כמה שעות). אעדכן כשיתחילו נתונים.`;
@@ -116,6 +116,7 @@ async function execute(business: repo.Business, a: repo.PendingAction): Promise<
   const p = a.payload as unknown as PostDraft;
   const img = p.image_asset_id ? (await repo.getAsset(p.image_asset_id, business.id))?.data : undefined;
   const r = await publishPost(meta, p, img);
+  await repo.logActivity(business.id, "post", { demo: r.demo });
   return r.demo ? "🧪 מצב הדגמה: הפוסט אושר אבל לא פורסם, כי עוד אין חיבור לדף." : "✅ הפוסט פורסם.";
 }
 

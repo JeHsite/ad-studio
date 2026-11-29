@@ -1,4 +1,13 @@
-import { runAnomalyChecks, runContentNudges, runLeadFollowups, runReminders, runScheduledPosts, runWeeklyReports } from "@/lib/agent/proactive";
+import {
+  runAdReviewChecks,
+  runAnomalyChecks,
+  runContentNudges,
+  runLeadFollowups,
+  runMonthlyReports,
+  runReminders,
+  runScheduledPosts,
+  runWeeklyReports,
+} from "@/lib/agent/proactive";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -13,8 +22,8 @@ export async function GET(req: Request) {
   const job = new URL(req.url).searchParams.get("job") ?? "reminders";
   // כל עבודה רצה בנפרד, כך שתקלה באחת לא עוצרת את האחרות
   const jobs: Record<string, (() => Promise<Record<string, number>>)[]> = {
-    reminders: [runReminders],
-    daily: [runReminders, runScheduledPosts, runLeadFollowups, runAnomalyChecks],
+    reminders: [() => runReminders()],
+    daily: [() => runReminders(), runScheduledPosts, runLeadFollowups, runAnomalyChecks, runAdReviewChecks, runMonthlyReports],
     weekly: [runWeeklyReports, runContentNudges],
   };
   const result: Record<string, unknown> = {};

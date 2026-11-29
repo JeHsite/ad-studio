@@ -245,3 +245,18 @@ export async function searchCity(q: string): Promise<{ key: string; name: string
   });
   return r.data.slice(0, 5);
 }
+
+/** סטטוס אישור של כל מודעה בקמפיין (לבדיקה היומית: אושרה / נדחתה ולמה) */
+export async function adStatuses(metaCampaignId: string): Promise<{ id: string; name: string; status: string; reason?: string }[]> {
+  if (!metaLive() || metaCampaignId.startsWith("demo_")) return [];
+  const r = await graph<{ data: { id: string; name: string; effective_status: string; ad_review_feedback?: { global?: Record<string, string> } }[] }>(
+    `/${metaCampaignId}/ads`,
+    { params: { fields: "id,name,effective_status,ad_review_feedback", limit: 50 } },
+  );
+  return r.data.map((a) => ({
+    id: a.id,
+    name: a.name,
+    status: a.effective_status,
+    reason: a.ad_review_feedback?.global ? Object.values(a.ad_review_feedback.global).join(" · ") : undefined,
+  }));
+}

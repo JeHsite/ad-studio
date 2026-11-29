@@ -219,7 +219,7 @@ test("תזכורות: מתוזמנות, נשלחות פעם אחת", async () =>
   const [b] = await repo.listBusinesses();
   await repo.createTask(b.id, "לחזור ללידים", new Date(Date.now() - 60000).toISOString());
   await repo.createTask(b.id, "עתידית", new Date(Date.now() + 3600000).toISOString());
-  assert.equal((await runReminders()).sent, 1);
-  assert.equal((await runReminders()).sent, 0);
+  assert.equal((await runReminders()).reminders_sent, 1);
+  assert.equal((await runReminders()).reminders_sent, 0);
   assert.match((await repo.recentMessages(b.id)).at(-1)!.text, /תזכורת: לחזור ללידים/);
 });

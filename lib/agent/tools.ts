@@ -10,6 +10,7 @@ import { approvalButtons, describeAction, notifyTeam } from "./approvals";
 import { buildAd, buildReel } from "./creative";
 import { setLeadStatus } from "./leads";
 import { searchAdLibrary } from "../meta/adlibrary";
+import { formatIsrael, israelLocalToUtc } from "../time";
 
 /** כלים שזמינים רק בחבילה שכוללת את היכולת */
 export const PACKAGE_GATED_TOOLS: Record<string, "video" | "competitors" | "content_calendar"> = {
@@ -322,6 +323,7 @@ export function makeTools(ctx: ToolContext) {
         if (!c || c.business_id !== b().id) return "קמפיין לא נמצא";
         await setCampaignStatus(c.meta_campaign_id ?? "demo_", "PAUSED");
         await repo.updateCampaign(c.id, { status: "paused" });
+        await repo.logActivity(b().id, "pause", { campaign: c.name });
         return `הקמפיין "${c.name}" נעצר`;
       },
     }),
@@ -501,12 +503,14 @@ export function makeTools(ctx: ToolContext) {
     // ---------- משימות ותזכורות ----------
     betaZodTool({
       name: "create_reminder",
-      description: "יוצר תזכורת או משימה. due_at בפורמט ISO עם אזור זמן ישראל (למשל 2026-12-01T10:00:00+02:00), או בלי זמן למשימה פתוחה.",
-      inputSchema: z.object({ text: z.string(), due_at: z.string().optional() }),
-      run: async ({ text, due_at }) => {
-        if (due_at && Number.isNaN(Date.parse(due_at))) return "זמן לא תקין";
-        const t = await repo.createTask(b().id, text, due_at ?? null);
-        return json({ task_id: t.id, due_at: t.due_at });
+      description: "יוצר תזכורת או משימה. local_time: שעון ישראל בפורמט 'YYYY-MM-DD HH:mm' (שעון קיץ/חורף מחושב אוטומטית), או בלי זמן למשימה פתוחה.",
+      inputSchema: z.object({ text: z.string(), local_time: z.string().optional().describe("למשל 2026-12-01 10:00") }),
+      run: async ({ text, local_time }) => {
+        const due = local_time ? israelLocalToUtc(local_time) : null;
+        if (local_time && !due) return "זמן לא תקין. צריך YYYY-MM-DD HH:mm";
+        if (due && Date.parse(due) < Date.now() - 60000) return "הזמן הזה כבר עבר";
+        const t = await repo.createTask(b().id, text, due);
+        return json({ task_id: t.id, when_israel: t.due_at ? formatIsrael(t.due_at) : null });
       },
     }),
 

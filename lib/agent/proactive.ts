@@ -1,134 +1,229 @@
 import { Outbox, sendProactive } from "../channels/outbox";
 import * as repo from "../db/repo";
-import { campaignInsights } from "../meta/ads";
+import { adStatuses, campaignInsights } from "../meta/ads";
 import { publishPost } from "../meta/publish";
 import { packageOf } from "../packages";
+import { clientReportUrl } from "../report";
+import { notifyTeam } from "./approvals";
 import { sendLeadFollowups } from "./leads";
 
-const inWindow = (b: repo.Business) => !!b.last_inbound_at && Date.now() - Date.parse(b.last_inbound_at) < 23.5 * 3600 * 1000;
-
 /**
- * עבודות יזומות שהקרון מריץ. כאן הסוכן לא מחכה שישאלו אותו:
- * תזכורות בזמן, דוח שבועי, והתראה כשמשהו משתבש בקמפיין.
+ * עבודות יזומות שהקרון מריץ: תזכורות, פוסטים מתוזמנים, מעקב לידים, התראות, סטטוס אישור מודעות, דוחות.
+ * כל פריט מטופל בנפרד: כשל אצל לקוח אחד לא עוצר את האחרים, ונרשם לצוות.
  */
 
-export async function runReminders() {
-  let sent = 0;
-  for (const t of await repo.dueReminders()) {
-    const b = await repo.getBusiness(t.business_id);
-    if (!b) continue;
-    await sendProactive(b, `⏰ תזכורת: ${t.text}`);
-    await repo.setTaskStatus(t.id, b.id, "sent");
-    sent++;
+const inWindow = (b: repo.Business) => !!b.last_inbound_at && Date.now() - Date.parse(b.last_inbound_at) < 23.5 * 3600 * 1000;
+const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const ils = (n: number) => `${Math.round(n).toLocaleString("he-IL")} ₪`;
+const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jerusalem" });
+
+async function forEachBusiness(fn: (b: repo.Business) => Promise<void>, label: string) {
+  const errors: string[] = [];
+  for (const b of await repo.listBusinesses()) {
+    try {
+      await fn(b);
+    } catch (e) {
+      errors.push(`${b.name}: ${errText(e)}`);
+      await notifyTeam(b, `${label} נכשל: ${errText(e)}`).catch(() => {});
+    }
   }
-  return { sent };
+  return errors;
 }
 
-const ils = (n: number) => `${Math.round(n).toLocaleString("he-IL")} ₪`;
+// ---------- תזכורות ----------
 
-export async function weeklyReport(b: repo.Business): Promise<string | null> {
+/** businessId: הרצה ממוקדת (אחרי הודעה של בעל העסק), כדי שתזכורות לא יחכו לקרון היומי */
+export async function runReminders(businessId?: string) {
+  let sent = 0;
+  let failed = 0;
+  for (const t of await repo.dueReminders(businessId)) {
+    if (!(await repo.claimTask(t.id))) continue; // מישהו אחר כבר שולח
+    const b = await repo.getBusiness(t.business_id);
+    if (!b) continue;
+    try {
+      await sendProactive(b, `⏰ תזכורת: ${t.text}`, { kind: "reminder", params: [t.text] });
+      await repo.finishTask(t.id, true);
+      sent++;
+    } catch (e) {
+      await repo.finishTask(t.id, false);
+      failed++;
+      await notifyTeam(b, `תזכורת לא נשלחה ("${t.text}"): ${errText(e)}`).catch(() => {});
+    }
+  }
+  return { reminders_sent: sent, reminders_failed: failed };
+}
+
+// ---------- דוח שבועי ----------
+
+export async function weeklyReport(b: repo.Business): Promise<{ text: string; summary: string } | null> {
+  const since = new Date(Date.now() - 7 * 86400000).toISOString();
   const campaigns = (await repo.listCampaigns(b.id)).filter((c) => c.status !== "paused" || Date.now() - Date.parse(c.created_at) < 14 * 86400000);
-  const leads = await repo.listLeads(b.id, new Date(Date.now() - 7 * 86400000).toISOString());
-  if (!campaigns.length && !leads.length) return null;
-  const lines = [`📊 *סיכום שבועי · ${b.name}*`, ""];
+  const leads = await repo.listLeads(b.id, since);
+  const work = await repo.workSummary(b.id, since);
+  if (!campaigns.length && !leads.length && !work.ads && !work.posts) return null;
+
   let spend = 0;
   let results = 0;
+  const rows: string[] = [];
   for (const c of campaigns) {
     const s = await campaignInsights(c.meta_campaign_id ?? "demo_", "last_7d");
     spend += s.spend;
     results += s.results;
-    lines.push(
+    rows.push(
       s.demo
-        ? `• ${c.name}: מצב הדגמה (לא מחובר ל-Meta)`
-        : `• ${c.name}: ${ils(s.spend)} · ${s.results} תוצאות${s.cost_per_result ? ` · ${ils(s.cost_per_result)} לתוצאה` : ""} · CTR ${s.ctr.toFixed(2)}%`,
+        ? `• ${c.name}: עוד לא מחובר ל-Meta`
+        : `• ${c.name}: ${ils(s.spend)} · ${s.results} פניות${s.cost_per_result ? ` · ${ils(s.cost_per_result)} לפנייה` : ""}`,
     );
   }
-  lines.push("", `סה"כ: ${ils(spend)} · ${results} תוצאות · ${leads.length} לידים`);
-  const deals = await repo.leadStats(b.id, new Date(Date.now() - 7 * 86400000).toISOString());
-  if (deals.won) lines.push(`💰 ${deals.won} עסקאות נסגרו${deals.revenue ? ` · ${ils(deals.revenue)} הכנסות` : ""}${spend ? ` · ${ils(spend / deals.won)} לעסקה` : ""}`);
-  else if (leads.length) lines.push("עוד לא סומנו עסקאות שנסגרו. כשליד סוגר, ספרו לי: ככה Meta לומדת להביא לידים טובים יותר.");
-  lines.push("", 'רוצה המלצות לשבוע הבא? כתבו לי "מה היית משפר?"');
-  return lines.join("\n");
+  const deals = await repo.leadStats(b.id, since);
+  const lines = [`📊 *הסיכום השבועי · ${b.name}*`, ""];
+  // השורה הראשונה היא מה שבעל העסק באמת רוצה לדעת: כמה עלה כל לקוח
+  if (deals.won) lines.push(`💰 *${deals.won} עסקאות נסגרו*${deals.revenue ? ` · ${ils(deals.revenue)}` : ""}${spend ? ` · ${ils(spend / deals.won)} פרסום לכל עסקה` : ""}`, "");
+  if (rows.length) lines.push(...rows, `סה"כ: ${ils(spend)} פרסום · ${results} פניות · ${leads.length} לידים מטפסים`, "");
+  const did = [
+    work.ads && `🎨 ${work.ads} מודעות${work.videos ? ` ו-${work.videos} סרטונים` : ""}`,
+    work.posts && `📱 ${work.posts} פוסטים פורסמו`,
+    leads.length && `🔥 ${leads.length} לידים הועברו אליך בזמן אמת`,
+    work.paused && `⏸️ ${work.paused} קמפיינים נעצרו כדי לחסוך כסף`,
+  ].filter(Boolean);
+  if (did.length) lines.push("*מה עשיתי השבוע:*", ...did.map((d) => `• ${d}`), "");
+  if (!deals.won && (leads.length || results)) lines.push("כמה מהפניות הפכו ללקוחות? ספר/י לי, וכך Meta לומדת להביא עוד לקוחות כאלה.");
+  const link = clientReportUrl(b.id);
+  if (link) lines.push(`📈 הדוח המלא: ${link}`);
+  lines.push('רוצה המלצות לשבוע הבא? כתבו לי "מה היית משפר?"');
+  const summary = deals.won ? `${deals.won} עסקאות, ${ils(spend)} פרסום` : `${results} פניות, ${leads.length} לידים`;
+  return { text: lines.join("\n"), summary };
 }
 
 export async function runWeeklyReports() {
   let sent = 0;
-  for (const b of await repo.listBusinesses()) {
-    if (b.settings.weekly_report === false || !b.owner_phones.length) continue;
-    const text = await weeklyReport(b);
-    if (text) {
-      await sendProactive(b, text);
-      sent++;
-    }
-  }
-  return { sent };
+  const errors = await forEachBusiness(async (b) => {
+    if (b.settings.weekly_report === false || !b.owner_phones.length) return;
+    if (!(await repo.claimEvent(`weekly:${b.id}:${today()}`))) return;
+    const r = await weeklyReport(b);
+    if (!r) return;
+    await sendProactive(b, r.text, { kind: "report", params: [r.summary, clientReportUrl(b.id) ?? "-"] });
+    sent++;
+  }, "דוח שבועי");
+  return { reports_sent: sent, report_errors: errors.length };
 }
 
-/** התראה: עלות לתוצאה היום כפולה מהממוצע השבועי, או הוצאה בלי תוצאות */
+// ---------- התראות ----------
+
+/** עלות לתוצאה פי 2 מהממוצע, או הוצאה בלי תוצאות. עם כפתור "עצור עכשיו" שמבוצע בקוד */
 export async function runAnomalyChecks() {
   let alerts = 0;
-  for (const b of await repo.listBusinesses()) {
+  const errors = await forEachBusiness(async (b) => {
     for (const c of await repo.listCampaigns(b.id)) {
       if (c.status !== "active" || !c.meta_campaign_id) continue;
-      const [today, week] = await Promise.all([campaignInsights(c.meta_campaign_id, "yesterday"), campaignInsights(c.meta_campaign_id, "last_7d")]);
-      if (today.demo) continue;
+      const [y, week] = await Promise.all([campaignInsights(c.meta_campaign_id, "yesterday"), campaignInsights(c.meta_campaign_id, "last_7d")]);
+      if (y.demo) continue;
       const avg = week.cost_per_result;
       const ageDays = (Date.now() - Date.parse(c.created_at)) / 86400000;
-      let msg: string | null = null;
-      if (ageDays >= 3 && avg && today.cost_per_result && today.cost_per_result > avg * 2)
-        msg = `⚠️ בקמפיין "${c.name}" העלות לתוצאה אתמול הייתה ${ils(today.cost_per_result)}, פי ${(today.cost_per_result / avg).toFixed(1)} מהממוצע השבועי (${ils(avg)}). רוצה שאבדוק מה קרה?`;
-      else if (ageDays >= 3 && today.spend > c.daily_budget * 0.8 && today.results === 0)
-        msg = `⚠️ הקמפיין "${c.name}" הוציא אתמול ${ils(today.spend)} בלי אף תוצאה. כדאי לבדוק את המודעות או לעצור. לעצור?`;
-      if (msg) {
-        await sendProactive(b, msg);
-        alerts++;
+      let issue: string | null = null;
+      if (ageDays >= 3 && avg && y.cost_per_result && y.cost_per_result > avg * 2)
+        issue = `העלות לפנייה אתמול הייתה ${ils(y.cost_per_result)}, פי ${(y.cost_per_result / avg).toFixed(1)} מהממוצע השבועי (${ils(avg)})`;
+      else if (ageDays >= 3 && y.spend > c.daily_budget * 0.8 && y.results === 0) issue = `הוצאו אתמול ${ils(y.spend)} בלי אף פנייה`;
+      if (!issue || !(await repo.claimEvent(`alert:${c.id}:${today()}`))) continue;
+      await sendProactive(b, `⚠️ *${c.name}*: ${issue}.\nלעצור עד שנבדוק, או להשאיר?`, {
+        kind: "alert",
+        params: [c.name, issue],
+        buttons: [{ id: `pause:${c.id}`, title: "⏸️ עצור עכשיו" }, { id: `keep:${c.id}`, title: "להשאיר" }],
+        quickReplies: [`pause:${c.id}`, `keep:${c.id}`],
+      });
+      alerts++;
+    }
+  }, "בדיקת חריגות");
+  return { alerts, alert_errors: errors.length };
+}
+
+/** סטטוס אישור המודעות ב-Meta: מודיעים כשאושרו או נדחו (פעם אחת לכל שינוי) */
+export async function runAdReviewChecks() {
+  let notices = 0;
+  const errors = await forEachBusiness(async (b) => {
+    for (const c of await repo.listCampaigns(b.id)) {
+      if (c.status !== "active" || !c.meta_campaign_id || c.meta_campaign_id.startsWith("demo_")) continue;
+      if (Date.now() - Date.parse(c.created_at) > 14 * 86400000) continue;
+      const ads = await adStatuses(c.meta_campaign_id);
+      const rejected = ads.filter((a) => a.status === "DISAPPROVED" || a.status === "WITH_ISSUES");
+      const approved = ads.filter((a) => a.status === "ACTIVE");
+      for (const a of rejected) {
+        if (!(await repo.claimEvent(`adreview:${a.id}:${a.status}`))) continue;
+        await sendProactive(b, `🚫 Meta דחתה מודעה בקמפיין "${c.name}".\nהסיבה: ${a.reason ?? "לא צוינה"}\nאכין גרסה מתוקנת? כתבו "תתקני".`, {
+          kind: "alert",
+          params: [c.name, `מודעה נדחתה: ${a.reason ?? "לא צוינה סיבה"}`],
+        });
+        notices++;
+      }
+      if (approved.length && !rejected.length && (await repo.claimEvent(`adreview:${c.id}:approved`))) {
+        await sendProactive(b, `✅ המודעות של "${c.name}" אושרו ב-Meta ורצות. בימים הראשונים Meta לומדת את הקהל, אעדכן כשיהיו נתונים.`);
+        notices++;
       }
     }
-  }
-  return { alerts };
+  }, "בדיקת אישור מודעות");
+  return { ad_review_notices: notices, ad_review_errors: errors.length };
 }
 
-/** מעקב סגירות: שואל על לידים בני יממה ומעלה */
+// ---------- מעקב לידים, פוסטים, תוכן ----------
+
 export async function runLeadFollowups() {
   let asked = 0;
-  for (const b of await repo.listBusinesses()) {
-    if (!b.owner_phones.length) continue;
+  const errors = await forEachBusiness(async (b) => {
+    if (!b.owner_phones.length) return;
     asked += await sendLeadFollowups(b, new Outbox(b, "whatsapp"), inWindow(b));
-  }
-  return { lead_followups: asked };
+  }, "מעקב לידים");
+  return { lead_followups: asked, followup_errors: errors.length };
 }
 
-/** מפרסם פוסטים מאושרים מלוח התוכן שהגיע יומם */
+/** מפרסם פוסטים מאושרים שהגיע יומם. תפיסה אטומית לפני פרסום, כדי שקרון כפול לא יפרסם פעמיים */
 export async function runScheduledPosts() {
   let published = 0;
   let failed = 0;
   for (const p of await repo.duePosts()) {
+    if (!(await repo.claimPost(p.id))) continue;
     const b = await repo.getBusiness(p.business_id);
     if (!b) continue;
     try {
       const img = p.asset_id ? (await repo.getAsset(p.asset_id, b.id))?.data : undefined;
       const r = await publishPost(b.meta, { text: p.text, image_asset_id: p.asset_id ?? undefined, platforms: p.platforms }, img);
       await repo.markPost(p.id, "published", r);
-      await sendProactive(b, `${r.demo ? "🧪 (הדגמה) " : "✅ "}פורסם היום מלוח התוכן:\n${p.text.split("\n")[0].slice(0, 80)}`);
+      await repo.logActivity(b.id, "post", { scheduled: true, demo: r.demo });
       published++;
+      await sendProactive(b, `${r.demo ? "🧪 (הדגמה, הדף עוד לא מחובר) " : "✅ "}פורסם היום מלוח התוכן:\n${p.text.split("\n")[0].slice(0, 80)}`).catch(() => {});
     } catch (e) {
-      const err = e instanceof Error ? e.message : String(e);
-      await repo.markPost(p.id, "failed", { error: err });
-      const { notifyTeam } = await import("./approvals");
-      await notifyTeam(b, `פרסום פוסט מתוזמן נכשל: ${err}`);
+      await repo.markPost(p.id, "failed", { error: errText(e) });
       failed++;
+      await notifyTeam(b, `פרסום פוסט מתוזמן נכשל: ${errText(e)}`).catch(() => {});
     }
   }
   return { posts_published: published, posts_failed: failed };
 }
 
-/** פרימיום: תזכורת שבועית להכין לוח תוכן */
 export async function runContentNudges() {
   let sent = 0;
-  for (const b of await repo.listBusinesses()) {
-    if (!packageOf(b).features.content_calendar || !b.owner_phones.length) continue;
-    await sendProactive(b, '📅 שבוע חדש! רוצה שאכין את לוח התוכן לשבוע הקרוב? כתבו "לוח תוכן" ואשלח הצעה לאישור.');
+  await forEachBusiness(async (b) => {
+    if (!packageOf(b).features.content_calendar || !b.owner_phones.length) return;
+    if (!(await repo.claimEvent(`nudge:${b.id}:${today()}`))) return;
+    await sendProactive(b, '📅 שבוע חדש! להכין את לוח התוכן לשבוע הקרוב? כתבו "לוח תוכן" ואשלח הצעה לאישור.');
     sent++;
-  }
+  }, "תזכורת לוח תוכן");
   return { content_nudges: sent };
+}
+
+/** בתחילת כל חודש: קישור לדוח החודשי של החודש שעבר */
+export async function runMonthlyReports() {
+  const ilDay = Number(today().slice(8, 10));
+  if (ilDay !== 1) return { monthly_reports: 0 };
+  let sent = 0;
+  await forEachBusiness(async (b) => {
+    const link = clientReportUrl(b.id, "previous");
+    if (!link || !b.owner_phones.length) return;
+    if (!(await repo.claimEvent(`monthly:${b.id}:${today().slice(0, 7)}`))) return;
+    await sendProactive(b, `🗓️ הדוח החודשי שלך מוכן: מה הושקע, כמה פניות ועסקאות, ומה עשינו החודש.\n${link}`, {
+      kind: "report",
+      params: ["הדוח החודשי", link],
+    });
+    sent++;
+  }, "דוח חודשי");
+  return { monthly_reports: sent };
 }

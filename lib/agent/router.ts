@@ -15,14 +15,29 @@ export type IncomingMessage =
   | { kind: "audio"; data: Uint8Array; mime: string }
   | { kind: "button"; buttonId: string; title: string };
 
-// כמה הודעות של אותו עסק לא מטופלות במקביל: נשמר סדר וההיסטוריה עקבית
+// כמה הודעות של אותו עסק לא מטופלות במקביל: נשמר סדר וההיסטוריה עקבית.
+// שתי שכבות: תור בזיכרון (אותו שרת), ונעילה ב-DB (בין שרתים שונים של Vercel)
 const locks = new Map<string, Promise<unknown>>();
 function serialize<T>(key: string, fn: () => Promise<T>): Promise<T> {
   const prev = locks.get(key) ?? Promise.resolve();
-  const next = prev.catch(() => {}).then(fn);
+  const next = prev.catch(() => {}).then(() => withDbLock(key, fn));
   locks.set(key, next);
   next.finally(() => locks.get(key) === next && locks.delete(key)).catch(() => {});
   return next;
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function withDbLock<T>(businessId: string, fn: () => Promise<T>): Promise<T> {
+  const holder = `${process.pid}-${Math.random().toString(36).slice(2, 10)}`;
+  let got = false;
+  // מחכים עד דקה לתור שרץ בשרת אחר; אחרי זה ממשיכים בכל מקרה (עדיף תשובה מאשר שקט)
+  for (let i = 0; i < 60 && !(got = await repo.tryLock(businessId, holder)); i++) await sleep(1000);
+  try {
+    return await fn();
+  } finally {
+    if (got) await repo.unlock(businessId, holder).catch(() => {});
+  }
 }
 
 export async function handleMessage(business: repo.Business, msg: IncomingMessage, channel: ChannelName, from?: string): Promise<void> {
@@ -37,6 +52,11 @@ export async function handleMessage(business: repo.Business, msg: IncomingMessag
         // מזהה הליד נרשם ביומן כדי שהסוכן ידע לאיזה ליד שייך הסכום שבעל העסק יכתוב אחר כך
         await repo.addMessage(business.id, "user", `[לחיצה: ${msg.title} · ליד ${lead.leadId}]`, channel);
         return handleLeadButton(business, lead.status, lead.leadId, out);
+      }
+      const camp = msg.buttonId.match(/^(pause|keep):(cmp_[\w]+)$/);
+      if (camp) {
+        await repo.addMessage(business.id, "user", `[לחיצה: ${msg.title}]`, channel);
+        return handleCampaignButton(business, camp[1] as "pause" | "keep", camp[2], out);
       }
       const parsed = parseApprovalButton(msg.buttonId);
       await repo.addMessage(business.id, "user", `[לחיצה: ${msg.title}]`, channel);
@@ -59,7 +79,8 @@ export async function handleMessage(business: repo.Business, msg: IncomingMessag
         await recordFalUsage(business.id, "transcribe");
       } catch (e) {
         await repo.addMessage(business.id, "user", "[הודעה קולית]", channel);
-        return out.text(`לא הצלחתי לתמלל את ההקלטה (${e instanceof Error ? e.message : "שגיאה"}). אפשר לכתוב במקום?`);
+        console.error("transcribe failed", business.id, e);
+        return out.text("לא הצלחתי לשמוע את ההקלטה הפעם 🙉 אפשר לכתוב במקום, או לנסות להקליט שוב?");
       }
     }
 
@@ -73,13 +94,41 @@ export async function handleMessage(business: repo.Business, msg: IncomingMessag
       await out.text("משהו השתבש אצלי רגע 😕 העברתי לצוות, ואפשר לנסות שוב בעוד דקה.");
       await notifyTeam(business, `תקלה בתור של הסוכן: ${err}`);
     }
+    // תזכורות שהגיע זמנן נשלחות כבר עכשיו, בלי לחכות לקרון היומי (בעל העסק בתוך חלון 24 השעות)
+    const { runReminders } = await import("./proactive");
+    await runReminders(business.id).catch(() => {});
   });
+}
+
+/** כפתורי ההתראה: עצירה מיידית בקוד, או השארה */
+async function handleCampaignButton(business: repo.Business, verb: "pause" | "keep", campaignId: string, out: Outbox) {
+  const c = await repo.getCampaign(campaignId);
+  if (!c || c.business_id !== business.id) return out.text("לא מצאתי את הקמפיין 🤔");
+  if (verb === "keep") return out.text(`בסדר, "${c.name}" ממשיך לרוץ. אמשיך לעקוב ואעדכן אם משהו ישתנה.`);
+  if (c.status === "paused") return out.text(`"${c.name}" כבר עצור.`);
+  const { setCampaignStatus } = await import("../meta/ads");
+  await setCampaignStatus(c.meta_campaign_id ?? "demo_", "PAUSED");
+  await repo.updateCampaign(c.id, { status: "paused" });
+  await repo.logActivity(business.id, "pause", { campaign: c.name, from: "alert" });
+  return out.text(`⏸️ "${c.name}" נעצר. רוצה שאבדוק מה השתבש ואציע תיקון?`);
 }
 
 /** מתרגם הודעת וואטסאפ נכנסת (כולל הורדת מדיה) ומעביר לטיפול */
 export async function handleWhatsAppInbound(m: Inbound): Promise<void> {
   if (!(await repo.claimEvent(m.id))) return; // וואטסאפ שלח שוב את אותה הודעה
+  try {
+    await processInbound(m);
+  } catch (e) {
+    // לא נבלע בשקט: בעל העסק מקבל תשובה, הצוות מקבל התראה, והאירוע משוחרר לטיפול חוזר
+    console.error("inbound failed", m.id, e);
+    await repo.releaseEvent(m.id).catch(() => {});
+    await wa.sendText(m.from, "קיבלתי, אבל משהו נתקע אצלי בטיפול 😕 אפשר לשלוח שוב בעוד דקה?").catch(() => {});
+    const b = await repo.findBusinessByPhone(m.from).catch(() => null);
+    if (b) await notifyTeam(b, `הודעה נכנסת נכשלה (${m.kind}): ${e instanceof Error ? e.message : String(e)}`).catch(() => {});
+  }
+}
 
+async function processInbound(m: Inbound): Promise<void> {
   let business = await repo.findBusinessByPhone(m.from);
   if (!business) {
     if (process.env.OPEN_SIGNUP === "1") {
@@ -101,6 +150,7 @@ export async function handleWhatsAppInbound(m: Inbound): Promise<void> {
     const file = await wa.downloadMedia(m.mediaId);
     // לוגו או תמונה שנשלחו כקובץ (כדי לשמור איכות) מטופלים כתמונה
     if (file.mime.startsWith("image/")) msg = { kind: "image", ...file, caption: m.caption ?? m.filename };
+    else if (file.data.byteLength > 10_000_000) msg = { kind: "text", text: `[שלחתי קובץ גדול: ${m.filename ?? file.mime}, לא נשמר]` };
     else {
       await repo.saveAsset(business.id, "upload", file.mime, file.data, { filename: m.filename });
       msg = { kind: "text", text: `[שלחתי קובץ: ${m.filename ?? file.mime}] ${m.caption ?? ""}`.trim() };

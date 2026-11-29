@@ -5,7 +5,12 @@ const nextConfig: NextConfig = {
   // חבילות עם קבצים בינאריים / WASM נטענות כמו שהן בשרת, בלי bundling
   serverExternalPackages: ["@napi-rs/canvas", "@electric-sql/pglite", "@ffmpeg-installer/ffmpeg"],
   // סכמת ה-DB נקראת מהדיסק בזמן ריצה
-  outputFileTracingIncludes: { "/**": ["./lib/db/schema.sql", "./node_modules/@fontsource/heebo/files/*.woff2", "./node_modules/@fontsource/frank-ruhl-libre/files/*.woff2", "./node_modules/@ffmpeg-installer/linux-x64/**"] },
+  outputFileTracingIncludes: {
+    "/**": ["./lib/db/schema.sql", "./node_modules/@fontsource/heebo/files/*.woff2", "./node_modules/@fontsource/frank-ruhl-libre/files/*.woff2"],
+    // ffmpeg (כ-70MB) רק לנתיבים שמריצים את הסוכן ויכולים לרנדר סרטון
+    "/api/whatsapp": ["./node_modules/@ffmpeg-installer/linux-x64/**"],
+    "/api/admin/simulate": ["./node_modules/@ffmpeg-installer/linux-x64/**"],
+  },
 };
 
 export default nextConfig;

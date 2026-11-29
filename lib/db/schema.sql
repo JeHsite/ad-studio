@@ -122,3 +122,30 @@ create table if not exists scheduled_posts (
   created_at timestamptz not null default now()
 );
 create index if not exists scheduled_posts_due_idx on scheduled_posts (status, scheduled_for);
+
+-- ===== אמינות =====
+create table if not exists app_meta (key text primary key, value text not null);
+
+-- סטטוסי ביניים לתפיסה אטומית בקרון (מונע שליחה/פרסום כפולים) וסימון כשלים
+alter table tasks drop constraint if exists tasks_status_check;
+alter table tasks add constraint tasks_status_check check (status in ('open', 'sending', 'sent', 'done', 'failed'));
+alter table tasks add column if not exists attempts integer not null default 0;
+alter table scheduled_posts drop constraint if exists scheduled_posts_status_check;
+alter table scheduled_posts add constraint scheduled_posts_status_check check (status in ('draft', 'approved', 'publishing', 'published', 'failed', 'cancelled'));
+
+-- נעילה לכל עסק שעובדת בין שרתים (במקום נעילה בזיכרון של מופע אחד)
+create table if not exists business_locks (
+  business_id text primary key,
+  locked_until timestamptz not null,
+  holder text not null
+);
+
+-- יומן פעילות: מה הסוכנת עשתה בפועל (לדוח השבועי ולדף הלקוח)
+create table if not exists activity (
+  id bigserial primary key,
+  business_id text not null references businesses(id) on delete cascade,
+  kind text not null,                 -- ad | video | post | pause | campaign | lead_forwarded
+  meta jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+create index if not exists activity_business_idx on activity (business_id, created_at);

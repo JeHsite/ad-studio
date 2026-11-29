@@ -61,15 +61,25 @@ export class Outbox {
 /**
  * הודעה יזומה (תזכורת, ליד חדש, דוח שבועי). בתוך 24 שעות מההודעה האחרונה של הלקוח: הודעה רגילה.
  * מחוץ לחלון: וואטסאפ מחייב תבנית מאושרת.
+ * נרשמת ביומן רק אחרי שליחה מוצלחת. כשל נזרק, והקורא מחליט (ניסיון חוזר / התראה לצוות).
  */
-export async function sendProactive(business: Business, text: string) {
-  await addMessage(business.id, "assistant", text, "whatsapp");
-  if (!wa.whatsappConfigured()) return { sent: false, reason: "whatsapp_not_configured" };
+export async function sendProactive(
+  business: Business,
+  text: string,
+  opts: { kind?: wa.TemplateKind; params?: string[]; quickReplies?: string[]; buttons?: { id: string; title: string }[] } = {},
+) {
+  if (!wa.whatsappConfigured()) {
+    await addMessage(business.id, "assistant", text, "whatsapp", opts.buttons?.length ? { buttons: opts.buttons } : {});
+    return { sent: false, reason: "whatsapp_not_configured" };
+  }
   const last = business.last_inbound_at ? Date.parse(business.last_inbound_at) : 0;
   const inWindow = Date.now() - last < 23.5 * 3600 * 1000;
   for (const phone of business.owner_phones) {
-    if (inWindow) await wa.sendText(phone, text);
-    else await wa.sendTemplate(phone, text);
+    if (inWindow) {
+      if (opts.buttons?.length) await wa.sendButtons(phone, text, opts.buttons);
+      else await wa.sendText(phone, text);
+    } else await wa.sendTemplateFor(phone, opts.kind ?? "generic", opts.params ?? [text], { fallbackText: text, quickReplies: opts.quickReplies });
   }
+  await addMessage(business.id, "assistant", text, "whatsapp", opts.buttons?.length ? { buttons: opts.buttons } : {});
   return { sent: true, template: !inWindow };
 }
