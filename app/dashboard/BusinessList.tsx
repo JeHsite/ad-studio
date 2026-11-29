@@ -13,6 +13,7 @@ interface Status {
 export function BusinessList({ agentName, status }: { agentName: string; status: Status[] }) {
   const [list, setList] = useState<Business[] | null>(null);
   const [usage, setUsage] = useState<Record<string, number>>({});
+  const [attention, setAttention] = useState<{ business_id: string; business: string; kind: string; text: string; at: string }[]>([]);
   const [form, setForm] = useState({ name: "", phone: "", website: "" });
   const [error, setError] = useState<string | null>(null);
 
@@ -25,6 +26,7 @@ export function BusinessList({ agentName, status }: { agentName: string; status:
       });
   useEffect(() => {
     load();
+    fetch("/api/admin/attention").then((r) => r.json()).then(setAttention).catch(() => {});
   }, []);
 
   async function create(e: React.FormEvent) {
@@ -62,8 +64,27 @@ export function BusinessList({ agentName, status }: { agentName: string; status:
         </div>
         <p className="small muted" style={{ marginBottom: 0 }}>
           עד שמגדירים מפתחות אפשר לעבוד בסימולטור. בלי טוקן של Meta, קמפיינים ופוסטים רצים במצב הדגמה ולא עולים באמת.
+          {!status.find((s) => s.label === "מסד נתונים")?.ok && " ⚠️ בלי DATABASE_URL הנתונים זמניים ונמחקים."}
         </p>
       </div>
+
+      {attention.length > 0 && (
+        <div className="card" style={{ borderColor: "var(--warn)" }}>
+          <h2>דורש תשומת לב ({attention.length})</h2>
+          <table className="t">
+            <tbody>
+              {attention.map((a, i) => (
+                <tr key={i}>
+                  <td style={{ width: 28 }}>{{ failed: "⚠️", stale: "⏳", team: "🔔", quiet: "💤", cost: "💸" }[a.kind] ?? "•"}</td>
+                  <td style={{ width: 160 }}><Link href={`/dashboard/${a.business_id}`}>{a.business}</Link></td>
+                  <td className="small">{a.text}</td>
+                  <td className="small muted" style={{ width: 110 }}>{new Date(a.at).toLocaleString("he-IL", { dateStyle: "short", timeStyle: "short" })}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       <div className="card">
         <h2>לקוח חדש</h2>

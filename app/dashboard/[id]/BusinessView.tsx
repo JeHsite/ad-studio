@@ -165,7 +165,12 @@ export function BusinessView({ id, agentName }: { id: string; agentName: string 
           )}
         </div>
       )}
-      {tab === "חיבורים" && <Connections business={b} onSaved={load} />}
+      {tab === "חיבורים" && (
+        <>
+          <Onboarding business={b} onPickAsset={load} />
+          <Connections key={JSON.stringify(b.meta)} business={b} onSaved={load} />
+        </>
+      )}
     </main>
   );
 }
@@ -318,11 +323,25 @@ function BusinessFile({ data }: { data: Data }) {
           </div>
         </div>
       ) : null}
+      {data.assets.some((a) => a.kind === "file") ? (
+        <div className="card">
+          <h2>קבצים להעלאה</h2>
+          <ul className="clean">
+            {data.assets.filter((a) => a.kind === "file").map((a) => (
+              <li key={a.id}>
+                <a href={`/api/files/${a.id}`}>{String(a.meta.filename ?? a.id)}</a>
+                <span className="small muted"> · {String(a.meta.campaign ?? "")} · {fmt(a.created_at)}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="small muted">קבצי Google Ads Editor: פותחים את Editor ← חשבון ← ייבוא ← מקובץ CSV ← בודקים ← מפרסמים.</p>
+        </div>
+      ) : null}
       {data.assets.length ? (
         <div className="card">
           <h2>תמונות ומודעות</h2>
           <div className="products">
-            {data.assets.filter((a) => a.kind !== "poster").map((a) => (
+            {data.assets.filter((a) => a.kind !== "poster" && a.kind !== "file").map((a) => (
               <div className="product" key={a.id}>
                 {a.mime.startsWith("video/") ? (
                   <video src={`/api/files/${a.id}`} controls playsInline style={{ width: "100%", aspectRatio: "9/16", objectFit: "cover", background: "#000" }} />
@@ -463,6 +482,116 @@ function Leads({ data, onChange }: { data: Data; onChange: () => void }) {
             ))}
           </tbody>
         </table>
+      )}
+    </div>
+  );
+}
+
+// ---------- קליטה וחיבור Meta ----------
+
+interface CheckItem {
+  key: string;
+  label: string;
+  ok: boolean;
+  detail?: string;
+  fix?: string;
+}
+
+function Onboarding({ business, onPickAsset }: { business: Business; onPickAsset: () => void }) {
+  const [info, setInfo] = useState<{ wa_link: string | null; qr: string | null; report_url: string | null } | null>(null);
+  const [check, setCheck] = useState<{ ready: boolean; items: CheckItem[] } | null>(null);
+  const [assets, setAssets] = useState<{ ad_accounts: { id: string; name: string }[]; pages: { id: string; name: string }[] } | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch(`/api/admin/businesses/${business.id}/onboarding`).then((r) => r.json()).then(setInfo);
+    fetch("/api/admin/shared-assets").then((r) => r.json()).then(setAssets);
+  }, [business.id]);
+
+  async function post(action: "check" | "welcome") {
+    setBusy(action);
+    setNote(null);
+    const r = await fetch(`/api/admin/businesses/${business.id}/onboarding`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action }) });
+    const data = await r.json();
+    setBusy(null);
+    if (action === "check") setCheck(data);
+    else setNote(data.welcomed ? "הודעת הפתיחה נשלחה ✓" : "ההודעה לא נשלחה (וואטסאפ לא מוגדר, או חסרה תבנית welcome)");
+  }
+
+  async function pick(field: "ad_account_id" | "page_id", value: string) {
+    if (!value) return;
+    await fetch(`/api/admin/businesses/${business.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ meta: { [field]: value } }) });
+    onPickAsset();
+  }
+
+  const p = business.profile;
+  return (
+    <div className="card">
+      <h2>קליטת הלקוח</h2>
+      <div className="row" style={{ alignItems: "flex-start", gap: 20 }}>
+        {info?.qr && <img src={info.qr} alt="QR לשיחה עם הסוכנת" width={140} height={140} style={{ borderRadius: 8, background: "#fff" }} />}
+        <div style={{ flex: "1 1 280px" }}>
+          <ol className="small" style={{ marginTop: 0, paddingInlineStart: 18 }}>
+            <li>{p.website_scan_at ? "✅ האתר נסרק" : "○ סריקת אתר (קורה אוטומטית כשיש אתר)"}</li>
+            <li>{p.onboarded_at ? "✅ שיחת היכרות הושלמה" : "○ שיחת היכרות (הסוכנת מובילה אותה)"}</li>
+            <li>{p.meta_ready_at ? "✅ Meta מחובר ומוכן" : "○ חיבור Meta (הסוכנת מדריכה את בעל העסק)"}</li>
+          </ol>
+          {info?.wa_link ? (
+            <div className="small">
+              קישור לשיחה עם הסוכנת (לשלוח ללקוח או לסרוק):{" "}
+              <a href={info.wa_link} target="_blank" rel="noreferrer" dir="ltr">wa.me</a>{" "}
+              <button className="ghost sm" onClick={() => navigator.clipboard.writeText(info.wa_link!)}>העתק</button>
+            </div>
+          ) : (
+            <div className="small muted">כדי לקבל קישור ו-QR: להגדיר WHATSAPP_DISPLAY_NUMBER (מספר הוואטסאפ של הסוכנת).</div>
+          )}
+          {info?.report_url && (
+            <div className="small" style={{ marginTop: 6 }}>
+              דף לקוח חי: <a href={info.report_url} target="_blank" rel="noreferrer">פתח</a>{" "}
+              <button className="ghost sm" onClick={() => navigator.clipboard.writeText(info.report_url!)}>העתק</button>
+            </div>
+          )}
+          <div className="row" style={{ marginTop: 10 }}>
+            <button className="sm" onClick={() => post("check")} disabled={!!busy}>{busy === "check" ? "בודק..." : "בדוק חיבור Meta"}</button>
+            <button className="ghost sm" onClick={() => post("welcome")} disabled={!!busy || !business.owner_phones.length}>שלח הודעת פתיחה</button>
+          </div>
+          {note && <div className="small" style={{ marginTop: 6 }}>{note}</div>}
+        </div>
+      </div>
+
+      {check && (
+        <div style={{ marginTop: 12 }}>
+          <div className={`chip ${check.ready ? "ok" : "no"}`}>{check.ready ? "מוכן לקמפיינים" : "עוד לא מוכן"}</div>
+          <ul className="clean">
+            {check.items.map((i) => (
+              <li key={i.key}>
+                {i.ok ? "✅" : "❌"} {i.label}
+                {i.detail ? <span className="muted small"> · {i.detail}</span> : null}
+                {!i.ok && i.fix ? <div className="small muted">{i.fix}</div> : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {assets && (assets.ad_accounts.length > 0 || assets.pages.length > 0) && (
+        <div className="grid2" style={{ marginTop: 12 }}>
+          <div>
+            <label className="f">חשבונות מודעות ששותפו עם הסוכנות</label>
+            <select defaultValue="" onChange={(e) => pick("ad_account_id", e.target.value)}>
+              <option value="">בחר כדי לשייך ללקוח</option>
+              {assets.ad_accounts.map((a) => <option key={a.id} value={a.id}>{a.name} ({a.id})</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="f">דפים ששותפו עם הסוכנות</label>
+            <select defaultValue="" onChange={(e) => pick("page_id", e.target.value)}>
+              <option value="">בחר כדי לשייך ללקוח</option>
+              {assets.pages.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </select>
+          </div>
+        </div>
       )}
     </div>
   );

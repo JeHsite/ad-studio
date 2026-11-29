@@ -16,6 +16,9 @@ export interface BusinessProfile {
   logo_asset_id?: string;
   notes?: string[];            // "נוגה, תזכרי את זה"
   website_scan_at?: string;
+  onboarded_at?: string;       // סיום שיחת ההיכרות
+  meta_ready_at?: string;      // כל בדיקות החיבור ל-Meta עברו
+  google_review_url?: string;  // קישור לכתיבת ביקורת בגוגל
 }
 
 export interface BusinessMeta {
@@ -413,15 +416,15 @@ export async function leadsNeedingFollowup(businessId?: string): Promise<Lead[]>
   return rows.map(rowLead);
 }
 
-export async function leadStats(businessId: string, sinceIso: string) {
+export async function leadStats(businessId: string, sinceIso: string, untilIso?: string) {
   const db = await getDb();
   const [r] = await db.query(
     `select count(*)::int as total,
             count(*) filter (where status = 'won')::int as won,
             count(*) filter (where status = 'lost')::int as lost,
             coalesce(sum(deal_value) filter (where status = 'won'), 0)::float as revenue
-     from leads where business_id = $1 and created_at >= $2`,
-    [businessId, sinceIso],
+     from leads where business_id = $1 and created_at >= $2 and created_at < coalesce($3::timestamptz, now() + interval '1 day')`,
+    [businessId, sinceIso, untilIso ?? null],
   );
   return r as { total: number; won: number; lost: number; revenue: number };
 }
@@ -607,4 +610,42 @@ export async function workSummary(businessId: string, sinceIso: string, untilIso
   )) as { kind: ActivityKind; n: number }[];
   const n = (k: ActivityKind) => rows.find((r) => r.kind === k)?.n ?? 0;
   return { ads: n("ad"), videos: n("video"), posts: n("post"), paused: n("pause"), campaigns: n("campaign"), leads_forwarded: n("lead_forwarded") };
+}
+
+/** נכסים שנוצרו בטווח (לדף הלקוח: המודעות האחרונות) */
+export async function assetsCreated(businessId: string, kinds: string[], sinceIso: string, untilIso: string, limit = 6): Promise<AssetInfo[]> {
+  const db = await getDb();
+  const rows = await db.query(
+    "select id, kind, mime, meta, created_at from assets where business_id = $1 and kind = any($2) and created_at >= $3 and created_at < $4 order by created_at desc limit $5",
+    [businessId, kinds, sinceIso, untilIso, limit],
+  );
+  return rows.map((r) => ({ ...(r as any), created_at: toIso(r.created_at)! }));
+}
+
+/** תור "דורש תשומת לב" לכל הלקוחות, לדשבורד */
+export async function attentionItems(): Promise<{ business_id: string; business: string; kind: string; text: string; at: string }[]> {
+  const db = await getDb();
+  const out: { business_id: string; business: string; kind: string; text: string; at: string }[] = [];
+  const failed = await db.query(
+    `select p.business_id, b.name, p.type, p.result, coalesce(p.decided_at, p.created_at) as at from pending_actions p join businesses b on b.id = p.business_id
+     where p.status = 'failed' and p.created_at > now() - interval '14 days' order by at desc limit 20`,
+  );
+  for (const r of failed as any[]) out.push({ business_id: r.business_id, business: r.name, kind: "failed", text: `ביצוע נכשל (${r.type}): ${r.result?.error ?? ""}`, at: toIso(r.at)! });
+  const stale = await db.query(
+    `select p.business_id, b.name, p.type, p.created_at from pending_actions p join businesses b on b.id = p.business_id
+     where p.status = 'pending' and p.created_at < now() - interval '48 hours' and p.created_at > now() - interval '72 hours'`,
+  );
+  for (const r of stale as any[]) out.push({ business_id: r.business_id, business: r.name, kind: "stale", text: `ממתין לאישור יותר מ-48 שעות (${r.type})`, at: toIso(r.created_at)! });
+  const team = await db.query(
+    `select m.business_id, b.name, m.text, m.created_at from messages m join businesses b on b.id = m.business_id
+     where m.role = 'system' and m.created_at > now() - interval '48 hours' order by m.created_at desc limit 30`,
+  );
+  for (const r of team as any[]) out.push({ business_id: r.business_id, business: r.name, kind: "team", text: String(r.text).replace(/^\[לצוות\] /, ""), at: toIso(r.created_at)! });
+  const quiet = await db.query(
+    `select id, name, last_inbound_at, created_at from businesses
+     where (last_inbound_at is null and created_at < now() - interval '3 days') or last_inbound_at < now() - interval '7 days'`,
+  );
+  for (const r of quiet as any[])
+    out.push({ business_id: r.id, business: r.name, kind: "quiet", text: r.last_inbound_at ? "בעל העסק לא כתב לסוכנת שבוע (סימן לנטישה?)" : "בעל העסק עוד לא התחיל לדבר עם הסוכנת", at: toIso(r.last_inbound_at ?? r.created_at)! });
+  return out.sort((a, b) => b.at.localeCompare(a.at));
 }

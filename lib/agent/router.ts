@@ -7,6 +7,7 @@ import { AGENT_NAME, runAgentTurn } from "./agent";
 import { recordFalUsage } from "../usage";
 import { handleApproval, notifyTeam, parseApprovalButton } from "./approvals";
 import { handleLeadButton, parseLeadButton } from "./leads";
+import { handleReviewButton, parseReviewButton } from "./channels";
 
 /** הודעה אחידה מכל ערוץ (וואטסאפ / סימולטור) */
 export type IncomingMessage =
@@ -52,6 +53,11 @@ export async function handleMessage(business: repo.Business, msg: IncomingMessag
         // מזהה הליד נרשם ביומן כדי שהסוכן ידע לאיזה ליד שייך הסכום שבעל העסק יכתוב אחר כך
         await repo.addMessage(business.id, "user", `[לחיצה: ${msg.title} · ליד ${lead.leadId}]`, channel);
         return handleLeadButton(business, lead.status, lead.leadId, out);
+      }
+      const review = parseReviewButton(msg.buttonId);
+      if (review) {
+        await repo.addMessage(business.id, "user", `[לחיצה: ${msg.title}]`, channel);
+        return handleReviewButton(business, review.verb, review.leadId, out);
       }
       const camp = msg.buttonId.match(/^(pause|keep):(cmp_[\w]+)$/);
       if (camp) {

@@ -41,8 +41,13 @@ export async function handleLeadButton(business: repo.Business, status: "won" | 
   const { lead } = await setLeadStatus(business, leadId, status);
   if (!lead) return out.text("לא מצאתי את הליד הזה 🤔");
   const name = String(lead.data.full_name ?? lead.data.name ?? "הליד");
-  if (status === "won")
-    return out.text(lead.deal_value ? `🎉 מעולה! עודכן: עסקה עם ${name} ב-₪${lead.deal_value.toLocaleString("he-IL")}.` : `🎉 מעולה! עודכן שנסגרה עסקה עם ${name}.\nעל כמה? (אפשר לכתוב סכום, או "דלג")`);
+  if (status === "won") {
+    await out.text(lead.deal_value ? `🎉 מעולה! עודכן: עסקה עם ${name} ב-₪${lead.deal_value.toLocaleString("he-IL")}.` : `🎉 מעולה! עודכן שנסגרה עסקה עם ${name}.\nעל כמה? (אפשר לכתוב סכום, או "דלג")`);
+    // לקוח מרוצה הוא הרגע הכי טוב לבקש ביקורת בגוגל
+    const { reviewButtons } = await import("./channels");
+    if (business.profile.google_review_url) await out.buttons(`לשלוח ל${name} בקשה לביקורת בגוגל? אכין הודעה מוכנה.`, reviewButtons(lead.id));
+    return;
+  }
   if (status === "lost") return out.text(`עודכן שלא נסגרה עסקה עם ${name}. אם יש סיבה (מחיר, לא רלוונטי, לא ענה), כדאי לספר לי: זה עוזר לשפר את הקהל.`);
   return out.text(`עודכן: ${name} עדיין בטיפול. אשאל שוב בעוד כמה ימים.`);
 }

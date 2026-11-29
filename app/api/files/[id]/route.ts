@@ -12,5 +12,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   if (!signed && !admin) return new Response("forbidden", { status: 403 });
   const a = await getAsset(id);
   if (!a) return new Response("not found", { status: 404 });
-  return new Response(Buffer.from(a.data), { headers: { "content-type": a.mime, "cache-control": "private, max-age=3600" } });
+  const headers: Record<string, string> = { "content-type": a.mime, "cache-control": "private, max-age=3600" };
+  if (!a.mime.startsWith("image/") && !a.mime.startsWith("video/"))
+    headers["content-disposition"] = `attachment; filename="${String(a.meta.filename ?? a.id).replace(/[^\w.-]/g, "_")}"`;
+  return new Response(Buffer.from(a.data), { headers });
 }

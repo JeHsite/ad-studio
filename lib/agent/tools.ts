@@ -11,6 +11,9 @@ import { buildAd, buildReel } from "./creative";
 import { setLeadStatus } from "./leads";
 import { searchAdLibrary } from "../meta/adlibrary";
 import { formatIsrael, israelLocalToUtc } from "../time";
+import { checkMetaConnection } from "../meta/health";
+import { setupGuide } from "./onboarding";
+import { reviewRequest, searchSpecToCsv, validateSearchSpec } from "./channels";
 
 /** כלים שזמינים רק בחבילה שכוללת את היכולת */
 export const PACKAGE_GATED_TOOLS: Record<string, "video" | "competitors" | "content_calendar"> = {
@@ -497,6 +500,112 @@ export function makeTools(ctx: ToolContext) {
         const action = await repo.createPending(b().id, "content_week", { post_ids: created.map((p) => p.id), summary });
         await ctx.out.buttons(describeAction(action), approvalButtons(action.id, "✅ אשר את השבוע"));
         return json({ action_id: action.id, posts: created.length, status: "waiting_for_owner_approval" });
+      },
+    }),
+
+    // ---------- ערוצים נוספים ----------
+    betaZodTool({
+      name: "set_google_review_link",
+      description: "שומר את הקישור לכתיבת ביקורת בגוגל של העסק (מ-Google Business Profile: 'בקשת ביקורות'). אחרי זה, בכל עסקה שנסגרת, אציע לבקש ביקורת.",
+      inputSchema: z.object({ url: z.string() }),
+      run: async ({ url }) => {
+        if (!/^https:\/\/(g\.page|search\.google\.com|maps\.app\.goo\.gl|goo\.gl|www\.google\.com|g\.co)\//.test(url)) return "זה לא נראה כמו קישור ביקורת של גוגל. הקישור מתחיל בדרך כלל ב-g.page או search.google.com";
+        await repo.updateProfile(b().id, { google_review_url: url });
+        await refresh();
+        return "נשמר";
+      },
+    }),
+
+    betaZodTool({
+      name: "review_request",
+      description: "מכין בקשת ביקורת בגוגל ללקוח שסיים עסקה: הודעה מוכנה, וקישור שפותח וואטסאפ עם הלקוח וההודעה כבר כתובה.",
+      inputSchema: z.object({ customer_name: z.string(), customer_phone: z.string().optional() }),
+      run: async ({ customer_name, customer_phone }) => {
+        const r = reviewRequest(b(), customer_name, customer_phone);
+        if (!r) return "חסר קישור ביקורת בגוגל: לבקש מבעל העסק ולשמור עם set_google_review_link";
+        return json(r);
+      },
+    }),
+
+    betaZodTool({
+      name: "google_search_campaign",
+      description:
+        "בונה קמפיין חיפוש בגוגל (לעסקים מקומיים ושירותים) כקובץ לייבוא ל-Google Ads Editor, ושולח לצוות להעלאה. כותרות עד 30 תווים, תיאורים עד 90. מילות מפתח עם כוונת קנייה + אזור, ומילות שלילה.",
+      inputSchema: z.object({
+        campaign: z.string(),
+        daily_budget_ils: z.number().positive(),
+        final_url: z.string(),
+        ad_groups: z
+          .array(
+            z.object({
+              name: z.string(),
+              keywords: z.array(z.object({ text: z.string(), match: z.enum(["exact", "phrase", "broad"]) })).min(1),
+              headlines: z.array(z.string()).min(3).max(15),
+              descriptions: z.array(z.string()).min(2).max(4),
+            }),
+          )
+          .min(1)
+          .max(5),
+        negative_keywords: z.array(z.string()).optional(),
+      }),
+      run: async (spec) => {
+        const max = b().settings.max_daily_budget;
+        if (max && spec.daily_budget_ils > max) return `חורג מתקרת התקציב (${max} ₪ ליום)`;
+        const errors = validateSearchSpec(spec);
+        if (errors.length) return `לתקן לפני שמירה:\n${errors.join("\n")}`;
+        const csv = searchSpecToCsv(spec);
+        const assetId = await repo.saveAsset(b().id, "file", "text/csv", new TextEncoder().encode(csv), { filename: `google-search-${Date.now()}.csv`, campaign: spec.campaign, channel: "google_search" });
+        await notifyTeam(b(), `קמפיין חיפוש בגוגל מוכן להעלאה: "${spec.campaign}", ${spec.daily_budget_ils} ₪ ליום. הקובץ בתיק העסק (תמונות וקבצים) ← לייבא ל-Google Ads Editor.`);
+        return json({ asset_id: assetId, status: "sent_to_team_for_upload", note: "תגיד לבעל העסק שהצוות מעלה את הקמפיין לגוגל ויעדכן" });
+      },
+    }),
+
+    betaZodTool({
+      name: "prepare_tiktok_ad",
+      description: "מכין חבילת מודעה לטיקטוק מסרטון קיים (create_video_ad): כיתוב והאשטגים, ושולח לצוות להעלאה ל-TikTok Ads Manager.",
+      inputSchema: z.object({ video_asset_id: z.string(), caption: z.string().max(150), hashtags: z.array(z.string()).max(6), daily_budget_ils: z.number().positive().optional() }),
+      run: async ({ video_asset_id, caption, hashtags, daily_budget_ils }) => {
+        const v = await repo.getAsset(video_asset_id, b().id);
+        if (!v || !v.mime.startsWith("video/")) return "הסרטון לא נמצא בתיק העסק";
+        await notifyTeam(b(), `מודעת טיקטוק מוכנה להעלאה${daily_budget_ils ? ` (${daily_budget_ils} ₪ ליום)` : ""}: "${caption}" ${hashtags.map((h) => `#${h.replace(/^#/, "")}`).join(" ")} · סרטון ${video_asset_id}`);
+        return json({ status: "sent_to_team_for_upload" });
+      },
+    }),
+
+    // ---------- קליטה וחיבור Meta ----------
+    betaZodTool({
+      name: "meta_setup_guide",
+      description: "הוראות חיבור Meta לבעל העסק בעברית פשוטה: step 1-4 (שלב אחד בכל פעם, עדיף), או בלי step לכל השלבים. שלח את הטקסט כמו שהוא.",
+      inputSchema: z.object({ step: z.number().int().min(1).max(4).optional() }),
+      run: async ({ step }) => setupGuide(step),
+    }),
+
+    betaZodTool({
+      name: "check_meta_connection",
+      description: "בודק בפועל מול Meta אם החיבור של העסק מוכן לקמפיינים (חשבון מודעות, מטבע, תשלום, דף, לידים, פיקסל) ומחזיר מה חסר ואיך מתקנים.",
+      inputSchema: z.object({}),
+      run: async () => {
+        const r = await checkMetaConnection(b());
+        if (r.ready && !b().profile.meta_ready_at) {
+          await repo.updateProfile(b().id, { meta_ready_at: new Date().toISOString() });
+          await refresh();
+          await notifyTeam(b(), "החיבור ל-Meta מוכן: כל הבדיקות עברו ✅");
+        } else if (!r.ready) {
+          const missing = r.items.filter((i) => !i.ok).map((i) => i.label).join(", ");
+          await notifyTeam(b(), `בדיקת חיבור Meta: חסר ${missing}`);
+        }
+        return json(r);
+      },
+    }),
+
+    betaZodTool({
+      name: "finish_onboarding",
+      description: "מסמן שסיימנו את שיחת ההיכרות (אחרי סיכום העסק, שאלות ומודעות ראשונות).",
+      inputSchema: z.object({}),
+      run: async () => {
+        await repo.updateProfile(b().id, { onboarded_at: new Date().toISOString() });
+        await refresh();
+        return "סומן";
       },
     }),
 

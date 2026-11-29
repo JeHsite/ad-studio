@@ -213,13 +213,17 @@ export interface CampaignStats {
 
 const RESULT_ACTIONS = ["lead", "onsite_conversion.messaging_conversation_started_7d", "link_click", "offsite_conversion.fb_pixel_lead"];
 
-export async function campaignInsights(metaCampaignId: string, datePreset: "today" | "yesterday" | "last_7d" | "last_30d" = "last_7d"): Promise<CampaignStats & { demo: boolean }> {
+export async function campaignInsights(
+  metaCampaignId: string,
+  datePreset: "today" | "yesterday" | "last_7d" | "last_30d" | { since: string; until: string } = "last_7d",
+): Promise<CampaignStats & { demo: boolean }> {
   if (!metaLive() || metaCampaignId.startsWith("demo_")) {
     return { demo: true, spend: 0, impressions: 0, clicks: 0, ctr: 0, results: 0, cost_per_result: null };
   }
+  const range = typeof datePreset === "string" ? { date_preset: datePreset } : { time_range: datePreset };
   const r = await graph<{ data: { spend: string; impressions: string; clicks: string; ctr: string; actions?: { action_type: string; value: string }[] }[] }>(
     `/${metaCampaignId}/insights`,
-    { params: { fields: "spend,impressions,clicks,ctr,actions", date_preset: datePreset } },
+    { params: { fields: "spend,impressions,clicks,ctr,actions", ...range } },
   );
   const row = r.data[0];
   if (!row) return { demo: false, spend: 0, impressions: 0, clicks: 0, ctr: 0, results: 0, cost_per_result: null };

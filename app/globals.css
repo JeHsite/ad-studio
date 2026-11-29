@@ -125,3 +125,17 @@ ul.clean li { margin: 3px 0; }
 .kv { display: grid; grid-template-columns: 150px 1fr; gap: 6px 12px; font-size: 14px; }
 .kv dt { color: var(--muted); }
 .kv dd { margin: 0; overflow-wrap: anywhere; min-width: 0; }
+
+/* ---------- דף לקוח / דוח חודשי ---------- */
+.report-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.kpi { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+.kpi.strong { border-color: var(--accent); }
+.kpi-value { font-size: 26px; font-weight: 800; }
+.kpi.strong .kpi-value { color: var(--accent); }
+.kpi-label { color: var(--muted); font-size: 13px; margin-top: 2px; }
+@media print {
+  .no-print { display: none !important; }
+  body { background: #fff; color: #111; }
+  .card, .kpi { break-inside: avoid; box-shadow: none; }
+}
