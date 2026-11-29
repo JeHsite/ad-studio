@@ -61,8 +61,9 @@ export async function renderReel(input: ReelInput): Promise<{ mp4: Buffer; poste
   const total = dur * stills.length;
   const frames = Math.round(total * FPS);
   const out = path.join(tmpdir(), `reel-${Date.now()}-${Math.random().toString(36).slice(2)}.mp4`);
+  // הקובץ הבינארי כבר נכלל בפריסה דרך outputFileTracingIncludes; בלי ההערה Turbopack עוקב אחרי כל הפרויקט
   const ff = spawn(
-    ffmpegPath(),
+    /*turbopackIgnore: true*/ ffmpegPath(),
     ["-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", `${W}x${H}`, "-r", String(FPS), "-i", "-", "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-pix_fmt", "yuv420p", "-movflags", "+faststart", out],
     { stdio: ["pipe", "ignore", "pipe"] },
   );
