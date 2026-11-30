@@ -223,3 +223,80 @@ test("תזכורות: מתוזמנות, נשלחות פעם אחת", async () =>
   assert.equal((await runReminders()).reminders_sent, 0);
   assert.match((await repo.recentMessages(b.id)).at(-1)!.text, /תזכורת: לחזור ללידים/);
 });
+
+test("עורך וידאו דרך הסוכן: create_video מתכנן (Claude), מרנדר, עובר מבקר, נשלח עם כפתורים; ואז edit_video", async () => {
+  const repo = await import("../lib/db/repo");
+  const vrepo = await import("../lib/db/video-repo");
+  const { handleMessage } = await import("../lib/agent/router");
+  const b = await repo.createBusiness({ name: "פרחי הגן", owner_phones: ["0521112233"], profile: { brand_color: "#2b6e3f", what_we_sell: "זרי פרחים" } });
+  const { createCanvas } = await import("@napi-rs/canvas");
+  const c = createCanvas(600, 800);
+  const g = c.getContext("2d");
+  g.fillStyle = "#e0628a";
+  g.fillRect(0, 0, 600, 800);
+  const img = await repo.saveAsset(b.id, "upload", "image/png", new Uint8Array(await c.encode("png")), { caption: "זר ורדים" });
+
+  const plan = {
+    title: "זר לחג",
+    scenes: [
+      { kind: "title", asset_id: null, trim_start: null, seconds: 2, text: "הזר שיגרום לה לחייך", text_pos: "center", text_style: "bold", voice: "", motion: "none", transition: "fade", ai_prompt: "", cta: "" },
+      { kind: "image", asset_id: img, trim_start: null, seconds: 2.5, text: "ורדים טריים מהבוקר", text_pos: "bottom", text_style: "label", voice: "", motion: "zoom_in", transition: "fade", ai_prompt: "", cta: "" },
+      { kind: "image", asset_id: "ast_not_mine", trim_start: null, seconds: 2, text: "", text_pos: "bottom", text_style: "label", voice: "", motion: "pan", transition: "cut", ai_prompt: "", cta: "" },
+      { kind: "end", asset_id: null, trim_start: null, seconds: 2.5, text: "פרחי הגן", text_pos: "center", text_style: "bold", voice: "", motion: "none", transition: "cut", ai_prompt: "", cta: "להזמנה בוואטסאפ" },
+    ],
+    music_mood: "happy",
+    alt_hooks: ["מה מביאים לארוחת חג?", "3 שניות לזר מושלם"],
+  };
+  script = [
+    () => reply([{ type: "tool_use", id: "toolu_v1", name: "create_video", input: { idea: "זר לחג", format: "product", aspect: "9:16", music: false } }], "tool_use"),
+    // המתכנן
+    () => reply([{ type: "text", text: JSON.stringify(plan) }], "end_turn"),
+    // המבקר: ציון נמוך עם תיקון בטוח אחד ותיקון אסור אחד
+    (body) => {
+      const content = body.messages[0].content as { type: string }[];
+      assert.equal(content.filter((x) => x.type === "image").length, 3, "המבקר רואה 3 פריימים");
+      return reply([{ type: "text", text: '{"score": 60, "notes": ["הפתיח ארוך"], "ops": [{"op":"set_text","scene":1,"text":"הזר שהיא תזכור"},{"op":"remove","scene":2}]}' }], "end_turn");
+    },
+    (body) => {
+      const result = JSON.stringify(body.messages.at(-1)!.content);
+      assert.match(result, /project_id/);
+      assert.match(result, /status.{1,8}ready/);
+      return reply([{ type: "text", text: "הסרטון אצלך 🎬" }], "end_turn");
+    },
+  ];
+  await handleMessage(b, { kind: "text", text: "תעשי לי סרטון לחג" }, "web");
+  const [p] = await vrepo.listVideoProjects(b.id);
+  assert.equal(p.status, "ready");
+  assert.equal(p.spec.scenes[0].text, "הזר שהיא תזכור", "התיקון של המבקר הוחל");
+  assert.equal(p.spec.scenes.length, 3, "סצנה עם קובץ של עסק אחר נשמטה, ומחיקה של המבקר לא בוצעה");
+  assert.equal((p.qa as { critic?: { applied: string[] } }).critic?.applied.length, 1);
+  assert.ok(p.history.length >= 1, "אפשר לבטל את התיקון של המבקר");
+  const msgs = await repo.recentMessages(b.id);
+  assert.ok(msgs.some((m) => m.extra.video_asset_id === p.output_asset_id), "הסרטון נשלח");
+  const withButtons = msgs.find((m) => m.extra.buttons?.some((x) => x.id === `vid:ok:${p.id}`));
+  assert.ok(withButtons, "כפתורי אישור");
+  assert.match(withButtons!.text, /תיקנתי לבד|שיפרתי/);
+
+  // כפתור "לשנות" עובר לסוכן עם ההקשר, והסוכן עורך
+  script = [
+    (body) => {
+      assert.match(JSON.stringify(body.messages), new RegExp(`רוצה לשנות את הסרטון ${p.id}`));
+      return reply([{ type: "tool_use", id: "toolu_v2", name: "edit_video", input: { project_id: p.id, ops: [{ op: "set_cta", text: "הזמינו עכשיו" }, { op: "speed_up", factor: 1.2 }] } }], "tool_use");
+    },
+    (body) => {
+      assert.match(JSON.stringify(body.messages.at(-1)!.content), /changes/);
+      return reply([{ type: "text", text: "עדכנתי ✓" }], "end_turn");
+    },
+  ];
+  await handleMessage(b, { kind: "button", buttonId: `vid:edit:${p.id}`, title: "✏️ לשנות משהו" }, "web");
+  const p2 = (await vrepo.getVideoProject(p.id))!;
+  assert.equal(p2.spec.scenes.at(-1)!.cta, "הזמינו עכשיו");
+  assert.equal(p2.status, "ready");
+  assert.notEqual(p2.output_asset_id, p.output_asset_id, "רונדר מחדש");
+  assert.equal((await repo.getBusiness(b.id))!.profile.video_prefs?.counts?.["pace:faster"], 1, "נספר לטובת למידה");
+
+  // אישור בכפתור: בקוד, בלי המודל
+  script = [];
+  await handleMessage(b, { kind: "button", buttonId: `vid:ok:${p.id}`, title: "✅ מאשר/ת" }, "web");
+  assert.equal((await vrepo.getVideoProject(p.id))!.status, "approved");
+});

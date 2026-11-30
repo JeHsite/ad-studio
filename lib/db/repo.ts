@@ -19,6 +19,21 @@ export interface BusinessProfile {
   onboarded_at?: string;       // סיום שיחת ההיכרות
   meta_ready_at?: string;      // כל בדיקות החיבור ל-Meta עברו
   google_review_url?: string;  // קישור לכתיבת ביקורת בגוגל
+  /** מה הסוכנת למדה על הטעם של העסק בסרטונים (מעריכות של בעל העסק ומביצועים). נבנה אוטומטית */
+  video_prefs?: VideoPrefs;
+}
+
+export interface VideoPrefs {
+  /** כמה פעמים כל סוג עריכה נעשה, כדי לזהות דפוס (2 ומעלה = העדפה) */
+  counts?: Record<string, number>;
+  voice?: "female" | "male";
+  music?: string;
+  pace?: "faster" | "slower";
+  captions?: boolean;
+  font?: "Heebo" | "Frank Ruhl Libre";
+  /** לקחים מביצועים: מה עבד ומה לא, במשפטים קצרים */
+  lessons?: string[];
+  updated_at?: string;
 }
 
 export interface BusinessMeta {
@@ -100,7 +115,7 @@ export interface Lead {
 }
 
 export interface UsageEvent {
-  kind: "agent_turn" | "image" | "transcribe" | "video";
+  kind: "agent_turn" | "image" | "transcribe" | "video" | "ai_clip" | "tts" | "music" | "video_qa" | "video_plan";
   model?: string;
   input_tokens?: number;
   output_tokens?: number;
@@ -595,7 +610,7 @@ export async function dueReminders(businessId?: string): Promise<Task[]> {
 
 // ---------- יומן פעילות ----------
 
-export type ActivityKind = "ad" | "video" | "post" | "pause" | "campaign" | "lead_forwarded";
+export type ActivityKind = "ad" | "video" | "post" | "pause" | "campaign" | "lead_forwarded" | "video_approved";
 
 export async function logActivity(businessId: string, kind: ActivityKind, meta: Record<string, unknown> = {}): Promise<void> {
   const db = await getDb();

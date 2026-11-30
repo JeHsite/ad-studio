@@ -10,6 +10,9 @@ const nextConfig: NextConfig = {
     // ffmpeg (כ-70MB) רק לנתיבים שמריצים את הסוכן ויכולים לרנדר סרטון
     "/api/whatsapp": ["./node_modules/@ffmpeg-installer/linux-x64/**"],
     "/api/admin/simulate": ["./node_modules/@ffmpeg-installer/linux-x64/**"],
+    "/api/admin/videos/**": ["./node_modules/@ffmpeg-installer/linux-x64/**"],
+    "/api/admin/uploads/**": ["./node_modules/@ffmpeg-installer/linux-x64/**"],
+    "/api/cron": ["./node_modules/@ffmpeg-installer/linux-x64/**"],
   },
 };
 

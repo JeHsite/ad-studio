@@ -8,12 +8,14 @@ import { recordFalUsage } from "../usage";
 import { handleApproval, notifyTeam, parseApprovalButton } from "./approvals";
 import { handleLeadButton, parseLeadButton } from "./leads";
 import { handleReviewButton, parseReviewButton } from "./channels";
+import { handleVideoButton, parseVideoButton } from "../video/deliver";
 
 /** הודעה אחידה מכל ערוץ (וואטסאפ / סימולטור) */
 export type IncomingMessage =
   | { kind: "text"; text: string }
   | { kind: "image"; data: Uint8Array; mime: string; caption?: string }
   | { kind: "audio"; data: Uint8Array; mime: string }
+  | { kind: "video"; data: Uint8Array; mime: string; caption?: string }
   | { kind: "button"; buttonId: string; title: string };
 
 // כמה הודעות של אותו עסק לא מטופלות במקביל: נשמר סדר וההיסטוריה עקבית.
@@ -47,6 +49,7 @@ export async function handleMessage(business: repo.Business, msg: IncomingMessag
     if (channel === "whatsapp") await repo.touchInbound(business.id);
 
     // כפתורי אישור מטופלים בקוד, בלי המודל
+    let handoff = "";
     if (msg.kind === "button") {
       const lead = parseLeadButton(msg.buttonId);
       if (lead) {
@@ -64,9 +67,26 @@ export async function handleMessage(business: repo.Business, msg: IncomingMessag
         await repo.addMessage(business.id, "user", `[לחיצה: ${msg.title}]`, channel);
         return handleCampaignButton(business, camp[1] as "pause" | "keep", camp[2], out);
       }
-      const parsed = parseApprovalButton(msg.buttonId);
-      await repo.addMessage(business.id, "user", `[לחיצה: ${msg.title}]`, channel);
+      const vid = parseVideoButton(msg.buttonId);
+      if (vid) {
+        await repo.addMessage(business.id, "user", `[לחיצה: ${msg.title}]`, channel);
+        // שינוי / קמפיין: ממשיכים לסוכן עם ההקשר
+        handoff = (await handleVideoButton(business, vid.verb, vid.projectId, out)) ?? "";
+        if (!handoff) return;
+      }
+      const parsed = vid ? null : parseApprovalButton(msg.buttonId);
+      if (!vid) await repo.addMessage(business.id, "user", `[לחיצה: ${msg.title}]`, channel);
       if (parsed) return handleApproval(business, parsed.verb, parsed.actionId, out);
+      if (vid) {
+        await repo.addMessage(business.id, "user", handoff, channel);
+        try {
+          await out.text(await runAgentTurn({ business, out }));
+        } catch (e) {
+          await out.text("משהו השתבש אצלי רגע 😕 אפשר לכתוב לי מה לשנות בסרטון?");
+          await notifyTeam(business, `תקלה בתור של הסוכן: ${e instanceof Error ? e.message : String(e)}`);
+        }
+        return;
+      }
     }
 
     let image: { data: Uint8Array; mime: string } | undefined;
@@ -79,6 +99,26 @@ export async function handleMessage(business: repo.Business, msg: IncomingMessag
       const assetId = await repo.saveAsset(business.id, "upload", norm.mime, norm.data, { caption: msg.caption });
       image = norm;
       userText = `${msg.caption ?? ""}\n[שלחתי תמונה, נשמרה בתיק: ${assetId}]`.trim();
+    } else if (msg.kind === "video") {
+      // סרטון מהנייד: מוקטן ונשמר בתיק כחומר גלם לעורך הווידאו
+      try {
+        const { ingestVideo } = await import("../video/media");
+        const ing = await ingestVideo(msg.data);
+        const posterId = await repo.saveAsset(business.id, "poster", "image/jpeg", new Uint8Array(ing.poster), {});
+        const assetId = await repo.saveAsset(business.id, "clip", "video/mp4", new Uint8Array(ing.mp4), {
+          duration: ing.info.duration,
+          width: ing.info.width,
+          height: ing.info.height,
+          has_audio: ing.info.hasAudio,
+          poster_asset_id: posterId,
+          caption: msg.caption,
+        });
+        userText = `${msg.caption ?? ""}\n[שלחתי סרטון של ${Math.round(ing.info.duration)} שניות${ing.info.hasAudio ? " עם קול" : ""}, נשמר בתיק: ${assetId}]`.trim();
+      } catch (e) {
+        await repo.addMessage(business.id, "user", "[סרטון]", channel);
+        console.error("video ingest failed", business.id, e);
+        return out.text("לא הצלחתי לפתוח את הסרטון 🙈 אפשר לנסות לשלוח שוב, או סרטון קצר יותר?");
+      }
     } else {
       try {
         userText = `🎤 ${await transcribe(msg.data, msg.mime)}`;
@@ -103,6 +143,9 @@ export async function handleMessage(business: repo.Business, msg: IncomingMessag
     // תזכורות שהגיע זמנן נשלחות כבר עכשיו, בלי לחכות לקרון היומי (בעל העסק בתוך חלון 24 השעות)
     const { runReminders } = await import("./proactive");
     await runReminders(business.id).catch(() => {});
+    // סרטונים שחיכו לקטעי AI: אם מוכנים, מרנדרים ושולחים עכשיו
+    const { runPendingVideos } = await import("../video/deliver");
+    await runPendingVideos(business.id, { waitAiMs: 45_000 }).catch(() => {});
   });
 }
 
@@ -152,10 +195,12 @@ async function processInbound(m: Inbound): Promise<void> {
   else if (m.kind === "button") msg = { kind: "button", buttonId: m.buttonId, title: m.title };
   else if (m.kind === "image") msg = { kind: "image", ...(await wa.downloadMedia(m.mediaId)), caption: m.caption };
   else if (m.kind === "audio") msg = { kind: "audio", ...(await wa.downloadMedia(m.mediaId)) };
+  else if (m.kind === "video") msg = { kind: "video", ...(await wa.downloadMedia(m.mediaId)), caption: m.caption };
   else if (m.kind === "document") {
     const file = await wa.downloadMedia(m.mediaId);
     // לוגו או תמונה שנשלחו כקובץ (כדי לשמור איכות) מטופלים כתמונה
     if (file.mime.startsWith("image/")) msg = { kind: "image", ...file, caption: m.caption ?? m.filename };
+    else if (file.mime.startsWith("video/")) msg = { kind: "video", ...file, caption: m.caption ?? m.filename };
     else if (file.data.byteLength > 10_000_000) msg = { kind: "text", text: `[שלחתי קובץ גדול: ${m.filename ?? file.mime}, לא נשמר]` };
     else {
       await repo.saveAsset(business.id, "upload", file.mime, file.data, { filename: m.filename });

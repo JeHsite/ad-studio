@@ -1,4 +1,11 @@
 import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
+import * as vrepo from "../db/video-repo";
+import { deliverVideo, editProject, videoButtons } from "../video/deliver";
+import { prefsSummary } from "../video/learn";
+import { buildVideo } from "../video/pipeline";
+import { planVideo } from "../video/planner";
+import { analyzeReferenceUrl, analyzeVideoFile, blueprintSummary, type Blueprint } from "../video/reference";
+import { describeSpec, type EditOp } from "../video/spec";
 import { z } from "zod";
 import type { Outbox } from "../channels/outbox";
 import * as repo from "../db/repo";
@@ -92,6 +99,26 @@ export function makeTools(ctx: ToolContext) {
     const set = await allowedHosts();
     if (!h || ![...set].some((a) => h === a || h.endsWith(`.${a}`) || a.endsWith(`.${h}`)))
       throw new Error(`הכתובת ${h ?? u} לא הופיעה בשיחה עם בעל העסק או בתיק העסק. אם הוא רוצה שאבדוק אותה, שישלח את הקישור.`);
+  };
+
+
+  /** ניתוחי סרטוני השראה נשמרים לשיחה, כדי לא לנתח פעמיים */
+  const refCache = new Map<string, Blueprint>();
+  const getReference = async (url?: string, assetId?: string): Promise<Blueprint> => {
+    const key = url ?? assetId ?? "";
+    const hit = refCache.get(key);
+    if (hit) return hit;
+    let bp: Blueprint;
+    if (assetId) {
+      const a = await repo.getAsset(assetId, b().id);
+      if (!a || !a.mime.startsWith("video/")) throw new Error("הסרטון לא נמצא בתיק");
+      bp = await analyzeVideoFile(a.data, b().id);
+    } else if (url) {
+      await assertAllowedUrl(url);
+      bp = await analyzeReferenceUrl(url, b().id);
+    } else throw new Error("צריך קישור או סרטון");
+    refCache.set(key, bp);
+    return bp;
   };
 
   return [
@@ -246,7 +273,7 @@ export function makeTools(ctx: ToolContext) {
         headline: z.string(),
         description: z.string().optional(),
         cta: z.string().describe("SHOP_NOW / LEARN_MORE / SIGN_UP / CONTACT_US / BOOK_TRAVEL"),
-        image_asset_ids: z.array(z.string()).min(1).describe("מזהי מודעות: תמונות מ-create_ad_image ו/או סרטונים מ-create_video_ad. מודעה לכל נכס"),
+        image_asset_ids: z.array(z.string()).min(1).describe("מזהי מודעות: תמונות מ-create_ad_image ו/או סרטונים מ-create_video / create_video_ad (video_asset_id). מודעה לכל נכס"),
         privacy_url: z.string().optional(),
       }),
       run: async (input) => {
@@ -460,6 +487,165 @@ export function makeTools(ctx: ToolContext) {
       },
     }),
 
+    // ---------- עורך וידאו ----------
+
+    betaZodTool({
+      name: "analyze_reference_video",
+      description:
+        "מנתח סרטון השראה שבעל העסק אוהב (קישור או קובץ שהוא שלח) ומחזיר את המבנה והקצב: פתיח, סצנות, סגנון טקסט, מוזיקה, סיום. משתמשים בזה כדי לבנות סרטון חדש באותו מבנה (create_video עם reference). מקישורי טיקטוק/אינסטגרם לא תמיד אפשר להוריד את הסרטון: אז הניתוח חלקי, וכדאי לבקש את הקובץ עצמו.",
+      inputSchema: z.object({
+        url: z.string().optional().describe("קישור שבעל העסק שלח"),
+        asset_id: z.string().optional().describe("סרטון ששלח בוואטסאפ (מזהה מהתיק)"),
+      }),
+      run: async ({ url, asset_id }) => {
+        const bp = await getReference(url, asset_id);
+        return untrusted("reference_video", blueprintSummary(bp)) + `\n(לשימוש ב-create_video: reference_url=${url ?? ""} reference_asset_id=${asset_id ?? ""})`;
+      },
+    }),
+
+    betaZodTool({
+      name: "create_video",
+      description: `עורך הווידאו: יוצר סרטון שיווקי מרעיון + פורמט + החומרים של העסק (סרטונים ותמונות ששלח), ושולח לבעל העסק לאישור.
+פורמטים: product (הצגת מוצר/מבצע), before_after (לפני/אחרי), tips (3 טיפים/הסבר), testimonial (המלצה/מאחורי הקלעים), free (חופשי או לפי סרטון השראה).
+המערכת מתכננת סצנות, מוסיפה טקסט עברי, מעברים, מוזיקה מקורית, קריינות וכתוביות לפי הבקשה, בודקת איכות ומתקנת לבד לפני השליחה.
+ai_clips: קטעי וידאו שנוצרים ב-AI מתמונת מוצר (פרימיום בלבד, מכסה חודשית). ab_hooks: גם גרסה עם פתיח חלופי לבדיקת A/B בקמפיין.
+לוקח כחצי דקה עד 3 דקות (עם קטעי AI). לפני שקוראים לכלי: הודעה קצרה לבעל העסק שהסרטון בהכנה.`,
+      inputSchema: z.object({
+        idea: z.string().describe("מה הסרטון אמור להשיג ועל מה הוא, במשפט או שניים"),
+        format: z.enum(["product", "before_after", "tips", "testimonial", "free"]),
+        aspect: z.enum(["9:16", "4:5", "1:1"]).default("9:16"),
+        asset_ids: z.array(z.string()).optional().describe("סרטונים/תמונות מהתיק לשימוש (ריק = הכי עדכניים)"),
+        reference_url: z.string().optional(),
+        reference_asset_id: z.string().optional(),
+        voiceover: z.boolean().optional().describe("קריינות בעברית (קול AI)"),
+        music: z.boolean().optional(),
+        captions: z.boolean().optional(),
+        ai_clips: z.number().int().min(0).max(4).optional(),
+        seconds: z.number().min(6).max(60).optional(),
+        ab_hooks: z.boolean().optional(),
+      }),
+      run: async (input) => {
+        const hits = forbiddenHits(b(), input.idea);
+        if (hits.length) return `לא נוצר: מילים אסורות מתיק העסק: ${hits.join(", ")}`;
+        const reference = input.reference_url || input.reference_asset_id ? await getReference(input.reference_url, input.reference_asset_id) : null;
+        const plan = await planVideo(b(), { ...input, format: input.format, aspect: input.aspect ?? "9:16", reference });
+        const textHits = forbiddenHits(b(), ...plan.spec.scenes.flatMap((s) => [s.text, s.voice, s.cta]));
+        if (textHits.length) return `התכנון כלל מילים אסורות (${textHits.join(", ")}). נסח את הרעיון אחרת`;
+        const project = await vrepo.createVideoProject(b().id, { title: plan.title, spec: plan.spec, idea: input.idea, reference: reference as never });
+        const r = await buildVideo(b(), project.id, { critic: true, waitAiMs: 90_000 });
+        await deliverVideo(ctx.out, r);
+        let variant: string | undefined;
+        if (r.status === "ready" && input.ab_hooks && plan.alt_hooks[0]) {
+          const alt = structuredClone(r.project.spec);
+          alt.scenes[0].text = plan.alt_hooks[0];
+          const vp = await vrepo.createVideoProject(b().id, { title: `${plan.title} (פתיח ב')`, spec: alt, idea: input.idea, variant_of: project.id });
+          const rv = await buildVideo(b(), vp.id, { critic: false });
+          if (rv.status === "ready") {
+            await ctx.out.video(rv.video_asset_id!, `🅱️ אותו סרטון עם פתיח אחר: "${plan.alt_hooks[0]}". בקמפיין נריץ את שניהם ו-Meta תבחר את המנצח`);
+            variant = rv.video_asset_id;
+          }
+        }
+        return json({
+          project_id: project.id,
+          status: r.status,
+          video_asset_id: r.video_asset_id,
+          ab_variant_asset_id: variant,
+          seconds: r.seconds,
+          plan_issues: plan.issues,
+          warnings: r.warnings,
+          qa: r.qa,
+          sent_to_owner: r.status === "ready",
+          note: r.status === "ready" ? "הסרטון נשלח עם כפתורי אישור. לקמפיין: draft_campaign עם video_asset_id (ו-ab_variant_asset_id אם יש)" : r.message,
+        });
+      },
+    }),
+
+    betaZodTool({
+      name: "edit_video",
+      description: `עריכה של סרטון קיים לפי מה שבעל העסק ביקש, ושליחת הגרסה החדשה. מספרי סצנות מ-1 (כמו ב-list_videos).
+פעולות: set_text {scene,text,position?,style?} · set_voice_line {scene,text} · set_duration {scene,seconds} · trim {scene,start,end} · move {scene,to} · remove {scene} · duplicate {scene} ·
+add_scene {at,kind(clip|image|ai|title|end),asset_id?,text?,seconds?,ai_prompt?} · replace_media {scene,asset_id?|ai_prompt?} · set_motion {scene,motion} · set_transition {scene,transition} · mute_clip {scene,mute} ·
+set_cta {text} · set_music {mood: energetic|calm|luxury|happy|emotional|none, volume?} · set_voiceover {enabled,voice?} · set_captions {enabled} · set_aspect {aspect} · set_font {font} · speed_up {factor}.
+המערכת לומדת מהעריכות: מה שבעל העסק משנה פעמיים הופך לברירת מחדל בסרטון הבא.`,
+      inputSchema: z.object({
+        project_id: z.string(),
+        ops: z
+          .array(
+            z
+              .object({ op: z.string() })
+              .catchall(z.unknown())
+              .describe("פעולה אחת, למשל {\"op\":\"set_text\",\"scene\":1,\"text\":\"...\"}"),
+          )
+          .min(1)
+          .max(12),
+      }),
+      run: async ({ project_id, ops }) => {
+        const texts = ops.flatMap((o) => [o.text, (o as { cta?: string }).cta].filter((x): x is string => typeof x === "string"));
+        const hits = forbiddenHits(b(), ...texts);
+        if (hits.length) return `לא בוצע: מילים אסורות מתיק העסק: ${hits.join(", ")}`;
+        let res;
+        try {
+          res = await editProject(b(), project_id, ops as unknown as EditOp[]);
+        } catch (e) {
+          return `העריכה לא בוצעה: ${e instanceof Error ? e.message : e}`;
+        }
+        await refresh();
+        const r = await buildVideo(b(), project_id, { critic: false, waitAiMs: 90_000 });
+        await deliverVideo(ctx.out, r);
+        return json({ changes: res.changes, learned_preferences: res.learned, issues: res.issues, status: r.status, video_asset_id: r.video_asset_id, warnings: r.warnings });
+      },
+    }),
+
+    betaZodTool({
+      name: "undo_video_edit",
+      description: "מבטל את העריכה האחרונה בסרטון (חוזר לגרסה הקודמת) ושולח אותה.",
+      inputSchema: z.object({ project_id: z.string() }),
+      run: async ({ project_id }) => {
+        const p = await vrepo.getVideoProject(project_id, b().id);
+        if (!p) return "הסרטון לא נמצא";
+        if (!(await vrepo.undoVideoSpec(project_id))) return "אין גרסה קודמת לחזור אליה";
+        const r = await buildVideo(b(), project_id, { critic: false });
+        await deliverVideo(ctx.out, r);
+        return json({ status: r.status, video_asset_id: r.video_asset_id });
+      },
+    }),
+
+    betaZodTool({
+      name: "list_videos",
+      description: "הסרטונים של העסק: מצב, מבנה הסצנות (למספור בעריכה), וביצועים בקמפיינים אם יש. וגם מה המערכת למדה על הטעם של העסק.",
+      inputSchema: z.object({ project_id: z.string().optional().describe("לפרטים מלאים על סרטון אחד") }),
+      run: async ({ project_id }) => {
+        if (project_id) {
+          const p = await vrepo.getVideoProject(project_id, b().id);
+          if (!p) return "הסרטון לא נמצא";
+          return json({ id: p.id, title: p.title, status: p.status, video_asset_id: p.output_asset_id, structure: describeSpec(p.spec), qa: p.qa, perf: p.perf, can_undo: p.history.length > 0 });
+        }
+        const list = await vrepo.listVideoProjects(b().id, 15);
+        return json({
+          videos: list.map((p) => ({ id: p.id, title: p.title, status: p.status, video_asset_id: p.output_asset_id, format: p.spec.format, scenes: p.spec.scenes.length, perf: p.perf, updated: p.updated_at })),
+          learned: prefsSummary(b().profile.video_prefs) || "עוד לא נלמדו העדפות",
+        });
+      },
+    }),
+
+    betaZodTool({
+      name: "send_video",
+      description: "שולח שוב לבעל העסק סרטון מוכן (עם כפתורי אישור), למשל כשהוא מבקש לראות אותו.",
+      inputSchema: z.object({ project_id: z.string() }),
+      run: async ({ project_id }) => {
+        const p = await vrepo.getVideoProject(project_id, b().id);
+        if (!p) return "הסרטון לא נמצא";
+        if (!p.output_asset_id) {
+          const r = await buildVideo(b(), project_id, { critic: true, waitAiMs: 90_000 });
+          await deliverVideo(ctx.out, r);
+          return json({ status: r.status });
+        }
+        await ctx.out.video(p.output_asset_id, `🎬 ${p.title}`);
+        await ctx.out.buttons("מה דעתך?", videoButtons(p.id));
+        return json({ sent: true });
+      },
+    }),
+
     betaZodTool({
       name: "competitor_research",
       description:
@@ -562,7 +748,7 @@ export function makeTools(ctx: ToolContext) {
 
     betaZodTool({
       name: "prepare_tiktok_ad",
-      description: "מכין חבילת מודעה לטיקטוק מסרטון קיים (create_video_ad): כיתוב והאשטגים, ושולח לצוות להעלאה ל-TikTok Ads Manager.",
+      description: "מכין חבילת מודעה לטיקטוק מסרטון קיים (create_video / create_video_ad): כיתוב והאשטגים, ושולח לצוות להעלאה ל-TikTok Ads Manager.",
       inputSchema: z.object({ video_asset_id: z.string(), caption: z.string().max(150), hashtags: z.array(z.string()).max(6), daily_budget_ils: z.number().positive().optional() }),
       run: async ({ video_asset_id, caption, hashtags, daily_budget_ils }) => {
         const v = await repo.getAsset(video_asset_id, b().id);

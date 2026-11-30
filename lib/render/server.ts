@@ -6,7 +6,7 @@ import { fetchBytes } from "../safeFetch";
 let fontsReady = false;
 
 /** רושם את הגופנים מתוך חבילות fontsource (עברית + לטינית, כל המשקלים שהמנוע משתמש בהם) */
-function ensureFonts() {
+export function ensureFonts() {
   if (fontsReady) return;
   const dir = (pkg: string) => path.join(process.cwd(), "node_modules/@fontsource", pkg, "files");
   const reg = (pkg: string, family: string, weights: number[]) => {

@@ -149,3 +149,35 @@ create table if not exists activity (
   created_at timestamptz not null default now()
 );
 create index if not exists activity_business_idx on activity (business_id, created_at);
+
+-- עורך הווידאו: פרויקט = רשימת סצנות (spec) + היסטוריה לביטול + תוצאת הרינדור + בדיקת איכות + ביצועים
+create table if not exists video_projects (
+  id text primary key,
+  business_id text not null references businesses(id) on delete cascade,
+  title text not null,
+  status text not null default 'draft',   -- draft | rendering | ready | approved | failed
+  spec jsonb not null,
+  history jsonb not null default '[]'::jsonb,
+  reference jsonb,                         -- ניתוח סרטון ההשראה
+  idea text,
+  output_asset_id text,
+  poster_asset_id text,
+  qa jsonb,                                -- בדיקת האיכות האחרונה
+  perf jsonb,                              -- ביצועים בקמפיינים (נמדד אוטומטית)
+  variant_of text,                         -- גרסת פתיח חלופית של פרויקט אחר
+  error text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists video_projects_business_idx on video_projects (business_id, updated_at desc);
+
+-- העלאה בחלקים מהדשבורד (Vercel מגביל בקשה ל-4.5MB): החלקים מצטרפים כאן, ובסוף נקלטים כנכס
+create table if not exists uploads (
+  id text primary key,
+  business_id text not null references businesses(id) on delete cascade,
+  filename text,
+  mime text not null,
+  size integer not null,
+  data bytea not null default ''::bytea,
+  created_at timestamptz not null default now()
+);

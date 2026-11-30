@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { VideoTab } from "./VideoTab";
 import type { AssetInfo, Business, Campaign, ChatMessage, Lead, PendingAction, ScheduledPost, Task } from "@/lib/db/repo";
 
 interface Data {
@@ -18,7 +19,7 @@ interface Data {
   usd_ils: number;
 }
 
-const TABS = ["שיחה", "תיק עסק", "אישורים", "קמפיינים", "לידים", "תוכן", "משימות", "חיבורים"] as const;
+const TABS = ["שיחה", "תיק עסק", "אישורים", "קמפיינים", "לידים", "תוכן", "וידאו", "משימות", "חיבורים"] as const;
 type Tab = (typeof TABS)[number];
 
 const STATUS_HE: Record<string, string> = {
@@ -54,7 +55,7 @@ const fmt = (iso: string) => new Date(iso).toLocaleString("he-IL", { dateStyle: 
 
 export function BusinessView({ id, agentName }: { id: string; agentName: string }) {
   const [data, setData] = useState<Data | null>(null);
-  const [tab, setTab] = useState<Tab>("שיחה");
+  const [tab, setTab] = useState<Tab>(() => (typeof window !== "undefined" && window.location.hash === "#video" ? "וידאו" : "שיחה"));
   const load = useCallback(() => fetch(`/api/admin/businesses/${id}`).then((r) => r.json()).then(setData), [id]);
   useEffect(() => {
     load();
@@ -130,6 +131,7 @@ export function BusinessView({ id, agentName }: { id: string; agentName: string 
         </div>
       )}
       {tab === "לידים" && <Leads data={data} onChange={load} />}
+      {tab === "וידאו" && <VideoTab businessId={b.id} />}
       {tab === "תוכן" && (
         <div className="card">
           <h2>לוח תוכן</h2>

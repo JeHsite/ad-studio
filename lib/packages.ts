@@ -11,7 +11,8 @@ export interface PackageDef {
   default_cost_cap_ils: number;
   /** basic: מודל זול לשיחה רגילה, החזק רק למשימות כבדות. premium: החזק תמיד (עד התקרה) */
   routing: "smart" | "strongest";
-  features: { video: boolean; competitors: boolean; content_calendar: boolean };
+  features: { video: boolean; competitors: boolean; content_calendar: boolean; video_ai: boolean };
+  /** עורך הווידאו (סרטונים מצילומים ותמונות) זמין בשתי החבילות; קטעי AI רק בפרימיום, עם מכסה */
 }
 
 export const PACKAGES: Record<PackageName, PackageDef> = {
@@ -20,14 +21,14 @@ export const PACKAGES: Record<PackageName, PackageDef> = {
     price_hint: "₪1,200 הקמה + ₪299 לחודש",
     default_cost_cap_ils: 60,
     routing: "smart",
-    features: { video: false, competitors: false, content_calendar: false },
+    features: { video: false, competitors: false, content_calendar: false, video_ai: false },
   },
   premium: {
     name: "פרימיום",
     price_hint: "₪1,500 הקמה + ₪590 לחודש",
     default_cost_cap_ils: 150,
     routing: "strongest",
-    features: { video: true, competitors: true, content_calendar: true },
+    features: { video: true, competitors: true, content_calendar: true, video_ai: true },
   },
 };
 

@@ -59,10 +59,20 @@ function groups(): { title: string; note?: string; items: Item[] }[] {
     },
     {
       title: "4. תמונות AI ותמלול הקלטות",
-      items: [{ env: "FAL_KEY", what: "fal.ai: תמונות מוצר בסצנה ותמלול הודעות קוליות", where: { label: "fal.ai ← Keys", href: "https://fal.ai/dashboard/keys" }, required: true }],
+      items: [{ env: "FAL_KEY", what: "fal.ai: תמונות מוצר בסצנה, תמלול הקלטות, מוזיקה לסרטונים וקטעי וידאו ב-AI", where: { label: "fal.ai ← Keys", href: "https://fal.ai/dashboard/keys" }, required: true }],
     },
     {
-      title: "5. פרטי הסוכנות (מופיעים במדיניות הפרטיות ובדוחות)",
+      title: "5. עורך הווידאו",
+      note: "בלי המפתח הזה הסרטונים יוצאים בלי קריינות (כל השאר עובד).",
+      items: [
+        { env: "ELEVENLABS_API_KEY", what: "קריינות בעברית (מודל eleven_v3)", where: { label: "elevenlabs.io ← API keys", href: "https://elevenlabs.io/app/settings/api-keys" } },
+        { env: "ELEVENLABS_VOICE_FEMALE", what: "מזהה קול נשי שנשמע טוב בעברית (בוחרים בספריית הקולות)", show: true },
+        { env: "ELEVENLABS_VOICE_MALE", what: "מזהה קול גברי", show: true },
+        { env: "AI_CLIP_MONTHLY_QUOTA", what: "מכסת קטעי AI לעסק בפרימיום בחודש (ברירת מחדל 8)", show: true },
+      ],
+    },
+    {
+      title: "6. פרטי הסוכנות (מופיעים במדיניות הפרטיות ובדוחות)",
       items: [
         { env: "AGENCY_NAME", what: "שם העסק שלך", required: true, show: true },
         { env: "AGENCY_EMAIL", what: "מייל לפניות פרטיות ומחיקת מידע", required: true, show: true },

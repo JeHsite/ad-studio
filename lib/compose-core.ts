@@ -39,14 +39,14 @@ export interface ComposeOptions {
   showSafeZones?: boolean;
 }
 
-function drawCover(ctx: Ctx, img: AnyImage, w: number, h: number) {
+export function drawCover(ctx: Ctx, img: AnyImage, w: number, h: number) {
   const scale = Math.max(w / nw(img), h / nh(img));
   const dw = nw(img) * scale;
   const dh = nh(img) * scale;
   ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
 }
 
-function wrap(ctx: Ctx, text: string, maxWidth: number): string[] {
+export function wrap(ctx: Ctx, text: string, maxWidth: number): string[] {
   const words = text.trim().split(/\s+/).filter(Boolean);
   const lines: string[] = [];
   let line = "";
@@ -61,13 +61,13 @@ function wrap(ctx: Ctx, text: string, maxWidth: number): string[] {
   return lines;
 }
 
-function roundRect(ctx: Ctx, x: number, y: number, w: number, h: number, r: number) {
+export function roundRect(ctx: Ctx, x: number, y: number, w: number, h: number, r: number) {
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, r);
 }
 
 /** צבע טקסט קריא מעל צבע נתון */
-function onColor(hex: string): string {
+export function onColor(hex: string): string {
   const m = hex.replace("#", "").match(/.{2}/g);
   if (!m) return "#fff";
   const [r, g, b] = m.map((x) => parseInt(x, 16) / 255);
@@ -169,7 +169,7 @@ function hexToRgb(hex: string): [number, number, number] | null {
   return m ? [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)] : null;
 }
 
-function isDark(hex: string) {
+export function isDark(hex: string) {
   const rgb = hexToRgb(hex);
   if (!rgb) return true;
   return (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255 < 0.45;

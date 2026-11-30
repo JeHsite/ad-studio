@@ -29,6 +29,7 @@ export type Inbound =
   | { kind: "text"; id: string; from: string; name?: string; text: string }
   | { kind: "image"; id: string; from: string; name?: string; mediaId: string; mime: string; caption?: string }
   | { kind: "audio"; id: string; from: string; name?: string; mediaId: string; mime: string }
+  | { kind: "video"; id: string; from: string; name?: string; mediaId: string; mime: string; caption?: string }
   | { kind: "document"; id: string; from: string; name?: string; mediaId: string; mime: string; filename?: string; caption?: string }
   | { kind: "button"; id: string; from: string; name?: string; buttonId: string; title: string }
   | { kind: "unsupported"; id: string; from: string; name?: string; type: string };
@@ -40,6 +41,7 @@ interface WaMessage {
   text?: { body: string };
   image?: { id: string; mime_type: string; caption?: string };
   audio?: { id: string; mime_type: string };
+  video?: { id: string; mime_type: string; caption?: string };
   document?: { id: string; mime_type: string; filename?: string; caption?: string };
   interactive?: { type: string; button_reply?: { id: string; title: string }; list_reply?: { id: string; title: string } };
   button?: { payload: string; text: string };
@@ -59,6 +61,7 @@ export function parseWebhook(body: unknown): Inbound[] {
         if (m.type === "text" && m.text) out.push({ ...base, kind: "text", text: m.text.body });
         else if (m.type === "image" && m.image) out.push({ ...base, kind: "image", mediaId: m.image.id, mime: m.image.mime_type, caption: m.image.caption });
         else if (m.type === "audio" && m.audio) out.push({ ...base, kind: "audio", mediaId: m.audio.id, mime: m.audio.mime_type });
+        else if (m.type === "video" && m.video) out.push({ ...base, kind: "video", mediaId: m.video.id, mime: m.video.mime_type, caption: m.video.caption });
         else if (m.type === "document" && m.document)
           out.push({ ...base, kind: "document", mediaId: m.document.id, mime: m.document.mime_type, filename: m.document.filename, caption: m.document.caption });
         else if (m.type === "interactive" && (m.interactive?.button_reply || m.interactive?.list_reply)) {
