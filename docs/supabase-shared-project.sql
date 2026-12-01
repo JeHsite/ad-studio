@@ -9,6 +9,12 @@
 -- מה זה עושה: משתמש ייעודי (saar_app) שמחזיק אזור נפרד (saar). כל הטבלאות של סער נוצרות שם,
 -- והמשתמש לא מקבל הרשאה לטבלאות הקיימות שלך. הטבלאות שלך לא משתנות.
 
-create role saar_app with login password 'REPLACE_WITH_LONG_RANDOM_PASSWORD';
-create schema if not exists saar authorization saar_app;
+-- (בגרסאות Postgres חדשות אי אפשר "authorization saar_app" בלי חברות בתפקיד, לכן נותנים הרשאה לאזור)
+do $$ begin
+  if not exists (select 1 from pg_roles where rolname = 'saar_app') then
+    create role saar_app with login password 'REPLACE_WITH_LONG_RANDOM_PASSWORD';
+  end if;
+end $$;
+create schema if not exists saar;
+grant usage, create on schema saar to saar_app;
 alter role saar_app set search_path = saar;
