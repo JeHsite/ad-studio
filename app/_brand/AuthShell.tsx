@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Bg } from "./Bg";
 import { Logo } from "./Logo";
+import { MadeByEnh } from "./MadeByEnh";
 
 /** מסגרת משותפת למסכי הכניסה: רקע לילה, כרטיס זכוכית, לוגו, כותרת */
 export function AuthShell({ title, sub, children, footer }: { title: string; sub?: string; children: React.ReactNode; footer?: React.ReactNode }) {
@@ -19,6 +20,7 @@ export function AuthShell({ title, sub, children, footer }: { title: string; sub
         {children}
         {footer && <div className="auth-foot">{footer}</div>}
       </div>
+      <div className="auth-enh"><MadeByEnh /></div>
     </main>
   );
 }

@@ -530,6 +530,8 @@ table.t tbody tr:hover { background: color-mix(in srgb, var(--soft) 55%, transpa
 .enh-text b { font-weight: 700; color: #f4f1ea; }
 .enh-text a { color: inherit; text-decoration: none; }
 .enh-text a:hover { text-decoration: underline; }
-.enh-text .enh-small { font-size: 12.5px; opacity: .7; }
 .lfoot .enh-by { flex-basis: 100%; padding-top: 18px; border-top: 1px solid rgba(244,241,234,.1); }
 .dashfoot { margin-top: 32px; padding: 22px 16px 26px; background: #0e1326; }
+.login { align-content: center; gap: 26px; }
+.auth-enh { position: relative; z-index: 2; }
+.auth-enh .enh-by img { height: 52px; }
