@@ -26,7 +26,7 @@ export async function deliverVideo(out: Outbox, r: BuildResult) {
   if (r.status !== "ready" || !r.video_asset_id) return out.text(r.message);
   await out.video(r.video_asset_id, `🎬 ${r.project.title} · ${Math.round(r.seconds ?? 0)} שניות`);
   const qa = qaSummary(r.qa, r.warnings);
-  await out.buttons(`${qa ? `${qa}\n\n` : ""}מה דעתך? אפשר לאשר, לבקש שינוי במילים (למשל "תקצרי את הפתיח" או "בלי מוזיקה"), או להעלות לקמפיין.`, videoButtons(r.project.id));
+  await out.buttons(`${qa ? `${qa}\n\n` : ""}מה דעתך? אפשר לאשר, לבקש שינוי במילים (למשל "תקצר את הפתיח" או "בלי מוזיקה"), או להעלות לקמפיין.`, videoButtons(r.project.id));
 }
 
 export async function handleVideoButton(business: repo.Business, verb: "ok" | "edit" | "ad", projectId: string, out: Outbox): Promise<string | null> {
@@ -84,7 +84,7 @@ export async function runPendingVideos(businessId?: string, opts: { waitAiMs?: n
     if (inWindow) await deliverVideo(new Outbox(b, "whatsapp"), r);
     else {
       const { sendProactive } = await import("../channels/outbox");
-      await sendProactive(b, `🎬 הסרטון "${p.title}" מוכן. כתבו לי "שלחי את הסרטון" ואשלח אותו לאישור`, { kind: "generic" }).catch(() => {});
+      await sendProactive(b, `🎬 הסרטון "${p.title}" מוכן. כתבו לי "שלח את הסרטון" ואשלח אותו לאישור`, { kind: "generic" }).catch(() => {});
     }
   }
   return { videos_finished: finished, videos_waiting: waiting };

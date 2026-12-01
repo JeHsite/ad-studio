@@ -5,7 +5,7 @@ import { AGENT_NAME } from "./name";
 
 /**
  * קליטת לקוח חדש: סריקת האתר מיד כשמוסיפים אותו, הודעת פתיחה בוואטסאפ,
- * ומדריך חיבור Meta בעברית פשוטה שהסוכנת שולחת שלב אחרי שלב.
+ * ומדריך חיבור Meta בעברית פשוטה שהסוכן שולח שלב אחרי שלב.
  */
 
 const agency = () => process.env.AGENCY_NAME || "הסוכנות";
@@ -44,7 +44,7 @@ export function setupGuide(step?: number): string {
   return META_SETUP_STEPS.map((s, i) => `*${i + 1}. ${s.title}*\n${s.text}`).join("\n\n");
 }
 
-/** קישור שפותח שיחה עם הסוכנת עם הודעה ראשונה מוכנה (לדשבורד ולשליחה ללקוח) */
+/** קישור שפותח שיחה עם הסוכן עם הודעה ראשונה מוכנה (לדשבורד ולשליחה ללקוח) */
 export function waStartLink(businessName?: string): string | null {
   const num = (process.env.WHATSAPP_DISPLAY_NUMBER ?? "").replace(/\D/g, "");
   if (!num) return null;
@@ -74,7 +74,7 @@ export async function welcomeNewBusiness(b: repo.Business): Promise<{ scanned: b
   let welcomed = false;
   if (b.owner_phones.length) {
     const first = b.name;
-    const text = `היי! אני ${AGENT_NAME()}, מנהלת השיווק החדשה של ${first} מ${agency()} 👋\n${scanned ? "כבר הצצתי באתר שלכם, ו" : ""}אני רוצה להכין לכם מודעה ראשונה עוד היום.\nאפשר לענות כאן בכל רגע ונתחיל.`;
+    const text = `היי! אני ${AGENT_NAME()}, מנהל השיווק החדש של ${first} מ${agency()} 👋\n${scanned ? "כבר הצצתי באתר שלכם, ו" : ""}אני רוצה להכין לכם מודעה ראשונה עוד היום.\nאפשר לענות כאן בכל רגע ונתחיל.`;
     try {
       await sendProactive(b, text, { kind: "welcome", params: [first, AGENT_NAME(), agency()] });
       welcomed = true;

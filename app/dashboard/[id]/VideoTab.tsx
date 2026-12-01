@@ -161,7 +161,7 @@ export function VideoTab({ businessId }: { businessId: string }) {
 
       <div className="card">
         <h2>סרטונים ({d.projects.length})</h2>
-        {!d.projects.length && <p className="muted">עוד אין סרטונים. אפשר ליצור כאן, או שבעל העסק יבקש מהסוכנת בוואטסאפ.</p>}
+        {!d.projects.length && <p className="muted">עוד אין סרטונים. אפשר ליצור כאן, או שבעל העסק יבקש מהסוכן בוואטסאפ.</p>}
         <div className="vlist">
           {d.projects.map((p) => {
             const perf = p.perf as { hook_rate?: number; hold_rate?: number } | null;

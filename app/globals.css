@@ -197,7 +197,7 @@ table.t.setup code { font-size: 13px; }
 .tl.k-clip { border-top-color: #3b5bdb; } .tl.k-image { border-top-color: #2b8a3e; } .tl.k-ai { border-top-color: #ae3ec9; } .tl.k-title { border-top-color: #e8590c; } .tl.k-end { border-top-color: #17171a; }
 .tl.add { flex: 0 0 auto; min-width: 80px; border-style: dashed; border-top-width: 1px; color: var(--accent); place-items: center; cursor: pointer; }
 
-/* ---------- מותג: סהר ---------- */
+/* ---------- מותג: סער ---------- */
 .logo { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; }
 .logo-name { font-family: "Frank Ruhl Libre", serif; font-weight: 800; line-height: 1; letter-spacing: -.01em; }
 .logo-sub { font-size: 13px; opacity: .75; margin-inline-start: 6px; padding-inline-start: 10px; border-inline-start: 1px solid currentColor; }

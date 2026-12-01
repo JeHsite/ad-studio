@@ -4,7 +4,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
  * כניסה לדשבורד: עוגייה חתומה (HMAC) עם תאריך תפוגה. המפתח נגזר מהסיסמה ומ-AGENT_SECRET,
  * כך ששינוי סיסמה מנתק את כל החיבורים הקיימים.
  */
-export const SESSION_COOKIE = "sahar_session";
+export const SESSION_COOKIE = "saar_session";
 export const SESSION_DAYS = 14;
 
 const key = () => `${process.env.ADMIN_PASSWORD ?? ""}|${process.env.AGENT_SECRET ?? ""}`;

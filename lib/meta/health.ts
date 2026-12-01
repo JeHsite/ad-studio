@@ -59,9 +59,9 @@ export async function checkMetaConnection(b: Business): Promise<{ ready: boolean
           await graph(`/${m.page_id}/subscribed_apps`, { method: "POST", params: { subscribed_fields: "leadgen" }, token });
           subscribed = true;
         }
-        items.push({ key: "leadgen", label: "לידים מטפסים נשלחים לסוכנת", ok: subscribed });
+        items.push({ key: "leadgen", label: "לידים מטפסים נשלחים לסוכן", ok: subscribed });
       } catch (e) {
-        items.push({ key: "leadgen", label: "לידים מטפסים נשלחים לסוכנת", ok: false, detail: msg(e), fix: "לאשר לאפליקציה הרשאת leads_retrieval ולנסות שוב" });
+        items.push({ key: "leadgen", label: "לידים מטפסים נשלחים לסוכן", ok: false, detail: msg(e), fix: "לאשר לאפליקציה הרשאת leads_retrieval ולנסות שוב" });
       }
     } catch (e) {
       items.push({ key: "page", label: "דף פייסבוק", ok: false, detail: msg(e), fix: "אין גישה לדף. לבדוק את גישת השותף ואת השיוך ל-System User" });

@@ -135,7 +135,7 @@ export function BusinessView({ id, agentName }: { id: string; agentName: string 
       {tab === "תוכן" && (
         <div className="card">
           <h2>לוח תוכן</h2>
-          {data.posts.length === 0 ? <p className="muted">אין פוסטים מתוזמנים. בחבילת פרימיום הסוכנת מציעה לוח שבועי לאישור.</p> : (
+          {data.posts.length === 0 ? <p className="muted">אין פוסטים מתוזמנים. בחבילת פרימיום הסוכן מציע לוח שבועי לאישור.</p> : (
             <table className="t">
               <thead><tr><th>תאריך</th><th>פוסט</th><th>פלטפורמות</th><th>סטטוס</th></tr></thead>
               <tbody>
@@ -464,7 +464,7 @@ function Leads({ data, onChange }: { data: Data; onChange: () => void }) {
         {d.revenue ? <span className="chip ok">₪{d.revenue.toLocaleString("he-IL")} הכנסות</span> : null}
         {d.total ? <span className="chip">אחוז סגירה {Math.round((d.won / d.total) * 100)}%</span> : null}
       </div>
-      {data.leads.length === 0 ? <p className="muted">אין לידים עדיין. לידים מטופסי Meta נכנסים לכאן ונשלחים לבעל העסק בוואטסאפ מיד, ויממה אחר כך הסוכנת שואלת אם סגרו.</p> : (
+      {data.leads.length === 0 ? <p className="muted">אין לידים עדיין. לידים מטופסי Meta נכנסים לכאן ונשלחים לבעל העסק בוואטסאפ מיד, ויממה אחר כך הסוכן שואלת אם סגרו.</p> : (
         <table className="t">
           <thead><tr><th>מתי</th><th>שם</th><th>טלפון</th><th>מקור</th><th>סטטוס</th><th>סכום</th><th></th></tr></thead>
           <tbody>
@@ -532,21 +532,21 @@ function Onboarding({ business, onPickAsset }: { business: Business; onPickAsset
     <div className="card">
       <h2>קליטת הלקוח</h2>
       <div className="row" style={{ alignItems: "flex-start", gap: 20 }}>
-        {info?.qr && <img src={info.qr} alt="QR לשיחה עם הסוכנת" width={140} height={140} style={{ borderRadius: 8, background: "#fff" }} />}
+        {info?.qr && <img src={info.qr} alt="QR לשיחה עם הסוכן" width={140} height={140} style={{ borderRadius: 8, background: "#fff" }} />}
         <div style={{ flex: "1 1 280px" }}>
           <ol className="small" style={{ marginTop: 0, paddingInlineStart: 18 }}>
             <li>{p.website_scan_at ? "✅ האתר נסרק" : "○ סריקת אתר (קורה אוטומטית כשיש אתר)"}</li>
-            <li>{p.onboarded_at ? "✅ שיחת היכרות הושלמה" : "○ שיחת היכרות (הסוכנת מובילה אותה)"}</li>
-            <li>{p.meta_ready_at ? "✅ Meta מחובר ומוכן" : "○ חיבור Meta (הסוכנת מדריכה את בעל העסק)"}</li>
+            <li>{p.onboarded_at ? "✅ שיחת היכרות הושלמה" : "○ שיחת היכרות (הסוכן מוביל אותה)"}</li>
+            <li>{p.meta_ready_at ? "✅ Meta מחובר ומוכן" : "○ חיבור Meta (הסוכן מדריך את בעל העסק)"}</li>
           </ol>
           {info?.wa_link ? (
             <div className="small">
-              קישור לשיחה עם הסוכנת (לשלוח ללקוח או לסרוק):{" "}
+              קישור לשיחה עם הסוכן (לשלוח ללקוח או לסרוק):{" "}
               <a href={info.wa_link} target="_blank" rel="noreferrer" dir="ltr">wa.me</a>{" "}
               <button className="ghost sm" onClick={() => navigator.clipboard.writeText(info.wa_link!)}>העתק</button>
             </div>
           ) : (
-            <div className="small muted">כדי לקבל קישור ו-QR: להגדיר WHATSAPP_DISPLAY_NUMBER (מספר הוואטסאפ של הסוכנת).</div>
+            <div className="small muted">כדי לקבל קישור ו-QR: להגדיר WHATSAPP_DISPLAY_NUMBER (מספר הוואטסאפ של הסוכן).</div>
           )}
           {info?.report_url && (
             <div className="small" style={{ marginTop: 6 }}>

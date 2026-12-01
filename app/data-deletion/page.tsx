@@ -16,7 +16,7 @@ export default async function DataDeletion({ searchParams }: { searchParams: Pro
       )}
       <p>אפשר לבקש מחיקה של כל המידע שנשמר אצלנו (פרטי העסק, הודעות, תמונות, לידים ונתוני קמפיינים) בכל אחת מהדרכים:</p>
       <ol>
-        <li>לכתוב לסוכנת ב-WhatsApp: &quot;מחקו את הנתונים שלי&quot;.</li>
+        <li>לכתוב לסוכן ב-WhatsApp: &quot;מחקו את הנתונים שלי&quot;.</li>
         <li>לשלוח מייל ל-<a href={`mailto:${l.email}`}>{l.email}</a> עם שם העסק ומספר הטלפון.</li>
         <li>להסיר את גישת השותף של {l.name} בהגדרות העסק ב-Meta (business.facebook.com ← משתמשים ← שותפים).</li>
       </ol>

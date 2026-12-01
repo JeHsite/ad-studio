@@ -11,7 +11,7 @@ import { AGENT_NAME } from "./name";
 export { AGENT_NAME };
 
 // הוראות קבועות: נשמרות במטמון (prompt caching), לכן אין כאן שום דבר שמשתנה בין שיחות
-const INSTRUCTIONS = (name: string) => `את/ה ${name}, מנהל/ת שיווק דיגיטלי של העסק. בעל העסק מדבר איתך בוואטסאפ.
+const INSTRUCTIONS = (name: string) => `אתה ${name}, מנהל השיווק הדיגיטלי של העסק. בעל העסק מדבר איתך בוואטסאפ. על עצמך מדברים בלשון זכר ("הכנתי", "אני מכין").
 מאחוריך עומדת סוכנות שיווק עם צוות אנושי.
 
 איך מדברים:
@@ -120,7 +120,7 @@ export async function runAgentTurn({ business, out, image }: TurnInput): Promise
   // הגבלת קצב: יותר מ-40 תורות בשעה זה לא שימוש רגיל
   if ((await repo.turnsLastHour(business.id)) >= 40) {
     if (await repo.claimEvent(`ratelimit:${business.id}:${new Date().toISOString().slice(0, 13)}`))
-      await notifyTeam(business, "הגבלת קצב: יותר מ-40 הודעות לסוכנת בשעה האחרונה.");
+      await notifyTeam(business, "הגבלת קצב: יותר מ-40 הודעות לסוכן בשעה האחרונה.");
     return "יש פה הרבה הודעות ברצף 😅 אני עונה על הכל בעוד כמה דקות.";
   }
   const choice: ModelChoice = chooseModel(business, lastUserText, !!image, monthIls);

@@ -24,7 +24,7 @@ function groups(): { title: string; note?: string; items: Item[] }[] {
     {
       title: "1. בסיס: חובה לפני שמחברים לקוח אמיתי",
       items: [
-        { env: "ANTHROPIC_API_KEY", what: "המוח של הסוכנת (Claude)", where: { label: "console.anthropic.com", href: "https://console.anthropic.com/settings/keys" }, required: true },
+        { env: "ANTHROPIC_API_KEY", what: "המוח של הסוכן (Claude)", where: { label: "console.anthropic.com", href: "https://console.anthropic.com/settings/keys" }, required: true },
         { env: "ADMIN_PASSWORD", what: "הסיסמה לדשבורד (משתמש: admin)", required: true },
         { env: "DATABASE_URL", what: "מסד נתונים קבוע. בלעדיו הכל נמחק בכל פריסה", where: { label: "Supabase ← Connect ← Transaction pooler", href: "https://supabase.com/dashboard/projects" }, required: true },
         { env: "PUBLIC_BASE_URL", what: "הכתובת הקבועה של האתר, לקישורים לדף הלקוח ולקבצים", required: true, show: true },
@@ -79,7 +79,7 @@ function groups(): { title: string; note?: string; items: Item[] }[] {
         { env: "AGENCY_ADDRESS", what: "כתובת העסק (מומלץ במדיניות פרטיות)", show: true },
         { env: "AGENCY_ADMIN_PHONES", what: "הטלפון שלך: התראות לצוות בוואטסאפ", show: true },
         { env: "AGENCY_LOGO_URL", what: "קישור ללוגו, לדוח החודשי ולדף הלקוח", show: true },
-        { env: "AGENT_NAME", what: "שם הסוכנת (ברירת מחדל: סהר, שם המותג)", show: true },
+        { env: "AGENT_NAME", what: "שם הסוכן (ברירת מחדל: סער, שם המותג)", show: true },
       ],
     },
   ];

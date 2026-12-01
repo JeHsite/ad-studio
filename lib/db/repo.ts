@@ -14,12 +14,12 @@ export interface BusinessProfile {
   links?: { website?: string; landing?: string; facebook?: string; instagram?: string; whatsapp?: string };
   brand_color?: string;
   logo_asset_id?: string;
-  notes?: string[];            // "סהר, תזכרי את זה"
+  notes?: string[];            // "סער, תזכור את זה"
   website_scan_at?: string;
   onboarded_at?: string;       // סיום שיחת ההיכרות
   meta_ready_at?: string;      // כל בדיקות החיבור ל-Meta עברו
   google_review_url?: string;  // קישור לכתיבת ביקורת בגוגל
-  /** מה הסוכנת למדה על הטעם של העסק בסרטונים (מעריכות של בעל העסק ומביצועים). נבנה אוטומטית */
+  /** מה הסוכן למד על הטעם של העסק בסרטונים (מעריכות של בעל העסק ומביצועים). נבנה אוטומטית */
   video_prefs?: VideoPrefs;
 }
 
@@ -661,7 +661,7 @@ export async function attentionItems(): Promise<{ business_id: string; business:
      where (last_inbound_at is null and created_at < now() - interval '3 days') or last_inbound_at < now() - interval '7 days'`,
   );
   for (const r of quiet as any[])
-    out.push({ business_id: r.id, business: r.name, kind: "quiet", text: r.last_inbound_at ? "בעל העסק לא כתב לסוכנת שבוע (סימן לנטישה?)" : "בעל העסק עוד לא התחיל לדבר עם הסוכנת", at: toIso(r.last_inbound_at ?? r.created_at)! });
+    out.push({ business_id: r.id, business: r.name, kind: "quiet", text: r.last_inbound_at ? "בעל העסק לא כתב לסוכן שבוע (סימן לנטישה?)" : "בעל העסק עוד לא התחיל לדבר עם הסוכן", at: toIso(r.last_inbound_at ?? r.created_at)! });
   return out.sort((a, b) => b.at.localeCompare(a.at));
 }
 

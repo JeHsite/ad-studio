@@ -8,7 +8,7 @@ import { clientReportUrl } from "@/lib/report";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-/** פרטי קליטה: קישור + QR לשיחה עם הסוכנת, וקישור לדף הלקוח */
+/** פרטי קליטה: קישור + QR לשיחה עם הסוכן, וקישור לדף הלקוח */
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const b = await repo.getBusiness(id);

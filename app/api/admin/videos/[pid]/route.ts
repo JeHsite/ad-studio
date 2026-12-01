@@ -84,7 +84,7 @@ export async function POST(req: Request, { params }: Ctx) {
       return NextResponse.json({ sent: true });
     }
     // מחוץ לחלון 24 השעות אי אפשר לשלוח סרטון חופשי: הודעת תבנית, והסרטון נשלח כשבעל העסק עונה
-    await sendProactive(business, `🎬 הסרטון "${project.title}" מוכן. כתבו לי "שלחי את הסרטון" ואשלח אותו לאישור`, { kind: "generic" });
+    await sendProactive(business, `🎬 הסרטון "${project.title}" מוכן. כתבו לי "שלח את הסרטון" ואשלח אותו לאישור`, { kind: "generic" });
     return NextResponse.json({ sent: true, template: true });
   }
   return NextResponse.json({ error: "פעולה לא מוכרת" }, { status: 400 });
