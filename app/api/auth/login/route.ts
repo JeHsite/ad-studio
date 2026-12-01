@@ -23,7 +23,8 @@ export async function POST(req: Request) {
   await clearAttempts(`login:mail:${email.toLowerCase()}`);
   const days = remember ? 30 : 1;
   const c = sessionCookie(createSessionToken(user.id, days), days);
-  const res = NextResponse.json({ ok: true, next });
+  // כניסה ראשונה: מתחילים במדריך השימוש
+  const res = NextResponse.json({ ok: true, next: user.guide_seen_at ? next : "/dashboard/guide?welcome=1" });
   res.cookies.set(c.name, c.value, c.options);
   return res;
 }

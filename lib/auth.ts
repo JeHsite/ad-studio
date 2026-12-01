@@ -18,6 +18,7 @@ export interface User {
   role: "owner" | "staff";
   created_at: string;
   last_login_at: string | null;
+  guide_seen_at: string | null;
 }
 
 export async function hashPassword(pw: string): Promise<string> {
@@ -53,7 +54,14 @@ const rowUser = (r: Record<string, unknown>): User => ({
   role: r.role === "owner" ? "owner" : "staff",
   created_at: iso(r.created_at) ?? "",
   last_login_at: iso(r.last_login_at),
+  guide_seen_at: iso(r.guide_seen_at),
 });
+
+/** סימון שהמשתמש ראה את מדריך השימוש (כדי שהכניסה הראשונה תפתח אותו, והבאות לא) */
+export async function markGuideSeen(id: string): Promise<void> {
+  const db = await getDb();
+  await db.query("update users set guide_seen_at = coalesce(guide_seen_at, now()) where id = $1", [id]);
+}
 
 export async function countUsers(): Promise<number> {
   const db = await getDb();

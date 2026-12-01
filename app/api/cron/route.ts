@@ -10,6 +10,7 @@ import {
   runWeeklyReports,
 } from "@/lib/agent/proactive";
 import { runPendingVideos, runVideoLearning } from "@/lib/video/deliver";
+import { restDay } from "@/lib/hebcal";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -29,7 +30,14 @@ export async function GET(req: Request) {
     weekly: [runVideoLearning, runWeeklyReports, runContentNudges],
   };
   const result: Record<string, unknown> = {};
-  for (const fn of jobs[job] ?? jobs.reminders) {
+  // שבת וחג: לא שולחים לבעלי העסקים הודעות יזומות (תזכורות, דוחות, התראות, פוסטים). מה שלא נשלח יוצא בריצה הבאה
+  const rest = restDay();
+  let list = jobs[job] ?? jobs.reminders;
+  if (rest.rest && process.env.SEND_ON_SHABBAT !== "1") {
+    list = job === "daily" ? [runLeadRetention] : job === "weekly" ? [runVideoLearning] : [];
+    result.rest_day = rest.reason;
+  }
+  for (const fn of list) {
     try {
       Object.assign(result, await fn());
     } catch (e) {

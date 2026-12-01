@@ -38,7 +38,7 @@ export async function POST(req: Request) {
     const user = await createUser({ email, name, password, role });
     if (!first) await consumeToken(invite, "invite");
     const c = sessionCookie(createSessionToken(user.id, 30), 30);
-    const res = NextResponse.json({ ok: true, next: "/dashboard", role });
+    const res = NextResponse.json({ ok: true, next: "/dashboard/guide?welcome=1", role });
     res.cookies.set(c.name, c.value, c.options);
     return res;
   } catch (e) {

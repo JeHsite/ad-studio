@@ -6,10 +6,11 @@ import { useEffect, useState } from "react";
 import { Logo } from "./Logo";
 
 const NAV = [
-  { href: "/dashboard", label: "לקוחות", match: (p: string) => p === "/dashboard" || /^\/dashboard\/(?!setup|team)/.test(p) },
+  { href: "/dashboard", label: "לקוחות", match: (p: string) => p === "/dashboard" || /^\/dashboard\/(?!setup|team|guide)/.test(p) },
   { href: "/studio", label: "סטודיו", match: (p: string) => p.startsWith("/studio") },
   { href: "/dashboard/team", label: "צוות", match: (p: string) => p.startsWith("/dashboard/team") },
   { href: "/dashboard/setup", label: "הגדרות", match: (p: string) => p.startsWith("/dashboard/setup") },
+  { href: "/dashboard/guide", label: "מדריך", match: (p: string) => p.startsWith("/dashboard/guide") },
 ];
 
 /** פס המותג של הדשבורד: לוגו, ניווט קבוע ויציאה */

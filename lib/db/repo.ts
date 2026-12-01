@@ -638,6 +638,9 @@ export async function assetsCreated(businessId: string, kinds: string[], sinceIs
 }
 
 /** תור "דורש תשומת לב" לכל הלקוחות, לדשבורד */
+const ACTION_HE: Record<string, string> = { campaign_launch: "הפעלת קמפיין", budget_change: "שינוי תקציב", post_publish: "פרסום פוסט", content_week: "לוח תוכן" };
+const actionHe = (t: string) => ACTION_HE[t] ?? t;
+
 export async function attentionItems(): Promise<{ business_id: string; business: string; kind: string; text: string; at: string }[]> {
   const db = await getDb();
   const out: { business_id: string; business: string; kind: string; text: string; at: string }[] = [];
@@ -645,12 +648,12 @@ export async function attentionItems(): Promise<{ business_id: string; business:
     `select p.business_id, b.name, p.type, p.result, coalesce(p.decided_at, p.created_at) as at from pending_actions p join businesses b on b.id = p.business_id
      where p.status = 'failed' and p.created_at > now() - interval '14 days' order by at desc limit 20`,
   );
-  for (const r of failed as any[]) out.push({ business_id: r.business_id, business: r.name, kind: "failed", text: `ביצוע נכשל (${r.type}): ${r.result?.error ?? ""}`, at: toIso(r.at)! });
+  for (const r of failed as any[]) out.push({ business_id: r.business_id, business: r.name, kind: "failed", text: `ביצוע נכשל (${actionHe(r.type)}): ${r.result?.error ?? ""}`, at: toIso(r.at)! });
   const stale = await db.query(
     `select p.business_id, b.name, p.type, p.created_at from pending_actions p join businesses b on b.id = p.business_id
      where p.status = 'pending' and p.created_at < now() - interval '48 hours' and p.created_at > now() - interval '72 hours'`,
   );
-  for (const r of stale as any[]) out.push({ business_id: r.business_id, business: r.name, kind: "stale", text: `ממתין לאישור יותר מ-48 שעות (${r.type})`, at: toIso(r.created_at)! });
+  for (const r of stale as any[]) out.push({ business_id: r.business_id, business: r.name, kind: "stale", text: `ממתין לאישור יותר מ-48 שעות (${actionHe(r.type)})`, at: toIso(r.created_at)! });
   const team = await db.query(
     `select m.business_id, b.name, m.text, m.created_at from messages m join businesses b on b.id = m.business_id
      where m.role = 'system' and m.created_at > now() - interval '48 hours' order by m.created_at desc limit 30`,

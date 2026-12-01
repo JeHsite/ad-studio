@@ -218,7 +218,8 @@ export async function runContentNudges() {
 /** בתחילת כל חודש: קישור לדוח החודשי של החודש שעבר */
 export async function runMonthlyReports() {
   const ilDay = Number(today().slice(8, 10));
-  if (ilDay !== 1) return { monthly_reports: 0 };
+  // ב-1 לחודש, או בימים הבאים אם ה-1 נפל בשבת/חג (claimEvent מבטיח פעם אחת בחודש)
+  if (ilDay > 4) return { monthly_reports: 0 };
   let sent = 0;
   await forEachBusiness(async (b) => {
     const link = clientReportUrl(b.id, "previous");

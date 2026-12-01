@@ -1,3 +1,4 @@
+import { holidaysContext } from "../hebcal";
 import Anthropic from "@anthropic-ai/sdk";
 import type { Outbox } from "../channels/outbox";
 import * as repo from "../db/repo";
@@ -134,7 +135,11 @@ export async function runAgentTurn({ business, out, image }: TurnInput): Promise
   const content: Anthropic.Beta.BetaContentBlockParam[] = [];
   if (image && /^image\/(png|jpeg|webp|gif)$/.test(image.mime))
     content.push({ type: "image", source: { type: "base64", media_type: image.mime as "image/png", data: Buffer.from(image.data).toString("base64") } });
-  content.push({ type: "text", text: `${lastUserText}\n\n<now>${now} (שעון ישראל)</now>` });
+  const upcoming = holidaysContext();
+  content.push({
+    type: "text",
+    text: `${lastUserText}\n\n<now>${now} (שעון ישראל)</now>${upcoming ? `\n<upcoming_holidays>${upcoming}. אם מועד רלוונטי לעסק ועוד לא דיברתם עליו, אפשר להציע בקצרה קמפיין או פוסט לקראתו (2-3 שבועות מראש זה הזמן הנכון)</upcoming_holidays>` : ""}`,
+  });
   last.content = content;
 
   const features = packageOf(business).features;

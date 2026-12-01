@@ -210,3 +210,6 @@ create table if not exists auth_attempts (
   n integer not null default 0,
   first_at timestamptz not null default now()
 );
+
+-- מדריך השימוש: מתי המשתמש ראה אותו (ריק = הכניסה הבאה פותחת את המדריך)
+alter table users add column if not exists guide_seen_at timestamptz;
