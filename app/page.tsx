@@ -56,6 +56,11 @@ export default function Home() {
               <a className="btn-moon" href={href} {...(external ? { target: "_blank", rel: "noreferrer" } : {})}>מתחילים בשיחה</a>
               <a className="btn-ghost" href="#how">איך זה עובד</a>
             </div>
+            <ul className="trust">
+              <li>שום הוצאה בלי אישור שלך</li>
+              <li>עברית טבעית, גם בהודעה קולית</li>
+              <li>דוח שבועי בלי ז&apos;רגון</li>
+            </ul>
           </div>
           <div className="phone" aria-label="דוגמה לשיחה">
             <div className="phone-top"><Mark size={22} /> <b>{BRAND.name}</b><span>מנהל שיווק</span></div>

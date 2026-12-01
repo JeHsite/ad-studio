@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { Logo } from "../_brand/Logo";
 import { BRAND } from "@/lib/brand";
 import { useEffect, useState } from "react";
 import type { Business } from "@/lib/db/repo";
@@ -47,31 +46,33 @@ export function BusinessList({ agentName, status }: { agentName: string; status:
 
   return (
     <main className="wrap">
-      <header className="top">
-        <h1 style={{ margin: 0 }}><Logo size={26} tone="dark" /></h1>
-        <span>{agentName !== BRAND.name ? `${agentName} · ` : ""}דשבורד סוכנות</span>
-        <nav style={{ marginInlineStart: "auto" }} className="row small">
-          <Link href="/dashboard/setup">הגדרות</Link>
-          <Link href="/studio">סטודיו קמפיינים</Link>
-          <form action="/api/auth/logout" method="post"><button className="dash-logout" type="submit">יציאה</button></form>
-        </nav>
-      </header>
-
-      <div className="card">
-        <h2>חיבורים</h2>
-        <div className="row">
+      <div className="pagehead">
+        <div>
+          <h1>לקוחות</h1>
+          <p>{agentName !== BRAND.name ? `${agentName} · ` : ""}כל העסקים ש{agentName} מנהל בשבילך</p>
+        </div>
+        <div className="syschips" aria-label="מצב המערכת">
           {status.map((s) => (
             <span key={s.label} className={`chip ${s.ok ? "ok" : "no"}`} title={s.hint}>
               {s.ok ? "✓" : "○"} {s.label}
             </span>
           ))}
+          {status.some((s) => !s.ok) && <Link href="/dashboard/setup" className="small">מה חסר ←</Link>}
         </div>
-        <p className="small muted" style={{ marginBottom: 0 }}>
-          <Link href="/dashboard/setup">מה עוד חסר ואיך מגדירים ←</Link>{" "}
-          עד שמגדירים מפתחות אפשר לעבוד בסימולטור. בלי טוקן של Meta, קמפיינים ופוסטים רצים במצב הדגמה ולא עולים באמת.
-          {!status.find((s) => s.label === "מסד נתונים")?.ok && " ⚠️ בלי DATABASE_URL הנתונים זמניים ונמחקים."}
-        </p>
       </div>
+
+      <div className="kpis4">
+        <div className="kpi4"><b>{list?.length ?? "–"}</b><span>לקוחות</span></div>
+        <div className="kpi4">
+          <b>{list ? list.filter((b) => b.last_inbound_at && Date.now() - Date.parse(b.last_inbound_at) < 7 * 86400000).length : "–"}</b>
+          <span>דיברו עם {agentName} השבוע</span>
+        </div>
+        <div className="kpi4"><b>₪{(Object.values(usage).reduce((a, x) => a + x, 0) * 3.7).toFixed(0)}</b><span>עלות AI החודש (כל הלקוחות)</span></div>
+        <div className={`kpi4 ${attention.length ? "alert" : ""}`}><b>{attention.length}</b><span>דורש תשומת לב</span></div>
+      </div>
+      {!status.find((s) => s.label === "מסד נתונים")?.ok && (
+        <p className="why small">⚠️ בלי DATABASE_URL הנתונים זמניים ונמחקים. עד שמגדירים מפתחות אפשר לעבוד בסימולטור, וקמפיינים רצים במצב הדגמה.</p>
+      )}
 
       {attention.length > 0 && (
         <div className="card" style={{ borderColor: "var(--warn)" }}>
@@ -135,7 +136,10 @@ export function BusinessList({ agentName, status }: { agentName: string; status:
               {list.map((b) => (
                 <tr key={b.id}>
                   <td>
-                    <Link href={`/dashboard/${b.id}`}>{b.name}</Link>
+                    <Link href={`/dashboard/${b.id}`} className="bizcell">
+                      <span className="avatar" style={{ background: b.profile.brand_color ?? "#2a2f5c" }} aria-hidden>{b.name.trim().charAt(0)}</span>
+                      {b.name}
+                    </Link>
                   </td>
                   <td dir="ltr" style={{ textAlign: "right" }}>{b.owner_phones.join(", ") || "—"}</td>
                   <td><span className="chip">{b.settings.package === "premium" ? "פרימיום" : "בסיסית"}</span></td>

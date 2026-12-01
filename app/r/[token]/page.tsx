@@ -1,3 +1,4 @@
+import { BRAND } from "@/lib/brand";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import * as repo from "@/lib/db/repo";
@@ -146,7 +147,7 @@ export default async function ClientReport({ params, searchParams }: { params: P
         <p className="muted small">טיפ: כשמסמנים בוואטסאפ איזה לידים נסגרו, הדוח מראה כמה עלתה כל עסקה, ו-Meta לומדת להביא עוד לקוחות כאלה.</p>
       )}
       <footer className="muted small" style={{ marginTop: 24 }}>
-        הנתונים מתעדכנים בכל כניסה{agency ? ` · ${agency}` : ""}
+        הנתונים מתעדכנים בכל כניסה{agency ? ` · ${agency}` : ""} · מופעל על ידי {BRAND.name}
       </footer>
     </main>
   );

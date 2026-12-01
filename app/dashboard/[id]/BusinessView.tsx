@@ -67,15 +67,23 @@ export function BusinessView({ id, agentName }: { id: string; agentName: string 
 
   return (
     <main className="wrap">
-      <header className="top">
-        <h1>{b.name}</h1>
-        <span>
-          {agentName} · {b.owner_phones.join(", ") || "אין מספר וואטסאפ"} · חבילה {b.settings.package === "premium" ? "פרימיום" : "בסיסית"} · עלות החודש ₪{(data.usage.total_usd * data.usd_ils).toFixed(2)} ({data.usage.turns} תורות)
-        </span>
-        <nav style={{ marginInlineStart: "auto" }} className="small">
-          <Link href="/dashboard">← כל הלקוחות</Link>
-        </nav>
-      </header>
+      <nav className="small" style={{ margin: "4px 0 10px" }}>
+        <Link href="/dashboard">לקוחות</Link> <span className="muted">/ {b.name}</span>
+      </nav>
+      <div className="pagehead">
+        <div className="bizhead">
+          <span className="avatar lg" style={{ background: b.profile.brand_color ?? "#2a2f5c" }} aria-hidden>{b.name.trim().charAt(0)}</span>
+          <div>
+            <h1>{b.name}</h1>
+            <div className="bizmeta">
+              <span className="chip">{b.settings.package === "premium" ? "פרימיום" : "בסיסית"}</span>
+              <span className="chip" dir="ltr">{b.owner_phones.join(", ") || "אין מספר וואטסאפ"}</span>
+              <span className={`chip ${b.meta.ad_account_id ? "ok" : ""}`}>{b.meta.ad_account_id ? "Meta מחובר" : "Meta לא מחובר"}</span>
+              <span className="chip">עלות החודש ₪{(data.usage.total_usd * data.usd_ils).toFixed(2)} · {data.usage.turns} תורות</span>
+            </div>
+          </div>
+        </div>
+      </div>
 
       <div className="tabs" role="tablist">
         {TABS.map((t) => (

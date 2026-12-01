@@ -70,7 +70,7 @@ export default function Home() {
     const pack = data as Partial<Saved>;
     const parsed = StrategySchema.safeParse(pack.strategy);
     if (!pack.site?.url || !parsed.success) {
-      setError("הקובץ לא נראה כמו חבילת קמפיין של Ad Studio");
+      setError("הקובץ לא נראה כמו חבילת קמפיין של הסטודיו");
       return;
     }
     setError(null);
@@ -118,11 +118,12 @@ export default function Home() {
 
   return (
     <main className="wrap">
-      <header className="top">
-        <h1>Ad Studio</h1>
-        <span>מקישור לאתר לחבילת קמפיין</span>
-        <a href="/dashboard" className="small" style={{ marginInlineStart: "auto" }}>← לדשבורד</a>
-      </header>
+      <div className="pagehead">
+        <div>
+          <h1>סטודיו קמפיינים</h1>
+          <p>מקישור לאתר של לקוח לחבילת קמפיין מלאה: אסטרטגיה, טקסטים ותמונות</p>
+        </div>
+      </div>
 
       <div className="steps">
         <span className={`step ${step === 1 ? "on" : "done"}`}>1. סריקת האתר</span>
