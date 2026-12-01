@@ -6,7 +6,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     <div className="app">
       <DashBar />
       {children}
-      <footer className="dashfoot"><MadeByEnh compact /></footer>
+      <footer className="dashfoot"><MadeByEnh /></footer>
     </div>
   );
 }

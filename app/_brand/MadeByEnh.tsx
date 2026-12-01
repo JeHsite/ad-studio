@@ -1,15 +1,18 @@
 import { COMPANY } from "@/lib/brand";
 
-/** "נוצר בבית ENH": החברה שבבעלותה הסוכנות. בתחתית האתר והדשבורד */
-export function MadeByEnh({ compact = false }: { compact?: boolean }) {
+/** "פותח ע״י ENH": החברה שבבעלותה הסוכנות. טקסט מימין, הלוגו משמאל, על רקע כהה */
+export function MadeByEnh() {
+  const tel = "+972" + COMPANY.phone.replace(/\D/g, "").replace(/^0/, "");
   return (
-    <div className={`enh-by${compact ? " compact" : ""}`}>
-      <span className="enh-label">נוצר בבית</span>
-      <img src="/brand/enh-logo-sm.webp" alt={`${COMPANY.name}: ${COMPANY.tagline}`} width={505} height={165} loading="lazy" decoding="async" />
-      <span className="enh-details">
-        {COMPANY.name}, בעלת הסוכנות · מספר עוסק <span dir="ltr">{COMPANY.businessId}</span> ·{" "}
-        <a href={`mailto:${COMPANY.email}`} dir="ltr">{COMPANY.email}</a>
-      </span>
+    <div className="enh-by">
+      <div className="enh-text">
+        <b>פותח ע״י {COMPANY.name}</b>
+        <span>ליצירת קשר</span>
+        <a href={`tel:${tel}`} dir="ltr">{COMPANY.phone}</a>
+        <a href={`mailto:${COMPANY.email}`} dir="ltr" className="enh-small">{COMPANY.email}</a>
+        <span className="enh-small">מספר עוסק {COMPANY.businessId}</span>
+      </div>
+      <img src="/brand/enh-logo-sm.png" alt={`${COMPANY.name}: ${COMPANY.tagline}`} width={455} height={124} loading="lazy" decoding="async" />
     </div>
   );
 }

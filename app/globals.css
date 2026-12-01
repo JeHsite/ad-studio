@@ -522,13 +522,14 @@ table.t tbody tr:hover { background: color-mix(in srgb, var(--soft) 55%, transpa
 .t.audit td { vertical-align: top; }
 .t.audit tr.warnrow td { color: var(--warn); }
 
-/* ---------- נוצר בבית ENH ---------- */
-.enh-by { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 13px; }
-.enh-by img { height: 44px; width: auto; border-radius: 10px; display: block; }
-.enh-by .enh-label { opacity: .8; }
-.enh-by .enh-details { opacity: .75; }
-.enh-by a { color: inherit; }
-.lfoot .enh-by { flex-basis: 100%; justify-content: center; padding-top: 14px; border-top: 1px solid rgba(244,241,234,.1); }
-.dashfoot { max-width: 1180px; margin: 28px auto 0; padding: 18px 16px 28px; border-top: 1px solid var(--line); color: var(--muted); }
-.dashfoot .enh-by { justify-content: center; }
-.enh-by.compact img { height: 34px; }
+/* ---------- פותח ע״י ENH ---------- */
+.enh-by { display: flex; align-items: center; justify-content: center; gap: 18px 28px; flex-wrap: wrap; color: rgba(244,241,234,.88); }
+.enh-by img { height: 62px; width: auto; display: block; }
+.enh-text { display: grid; gap: 2px; font-size: 15px; line-height: 1.4; text-align: start; }
+.enh-text > * { justify-self: start; unicode-bidi: isolate; }
+.enh-text b { font-weight: 700; color: #f4f1ea; }
+.enh-text a { color: inherit; text-decoration: none; }
+.enh-text a:hover { text-decoration: underline; }
+.enh-text .enh-small { font-size: 12.5px; opacity: .7; }
+.lfoot .enh-by { flex-basis: 100%; padding-top: 18px; border-top: 1px solid rgba(244,241,234,.1); }
+.dashfoot { margin-top: 32px; padding: 22px 16px 26px; background: #0e1326; }

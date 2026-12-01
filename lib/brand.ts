@@ -15,6 +15,7 @@ export const COMPANY = {
   tagline: "Code, Vibe & Beyond",
   businessId: process.env.COMPANY_BUSINESS_ID || "326149960",
   email: process.env.COMPANY_EMAIL || "jehbuissnes@gmail.com",
+  phone: process.env.COMPANY_PHONE || "052-3650902",
 } as const;
 
 /**
