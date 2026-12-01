@@ -27,6 +27,7 @@ function groups(): { title: string; note?: string; items: Item[] }[] {
         { env: "ANTHROPIC_API_KEY", what: "המוח של הסוכן (Claude)", where: { label: "console.anthropic.com", href: "https://console.anthropic.com/settings/keys" }, required: true },
         { env: "ADMIN_PASSWORD", what: "הסיסמה לדשבורד (משתמש: admin)", required: true },
         { env: "DATABASE_URL", what: "מסד נתונים קבוע. בלעדיו הכל נמחק בכל פריסה", where: { label: "Supabase ← Connect ← Transaction pooler", href: "https://supabase.com/dashboard/projects" }, required: true },
+        { env: "DB_SCHEMA", what: "רק בפרויקט Supabase משותף: האזור הנפרד של סער (saar). ראו docs/supabase-shared-project.sql", show: true },
         { env: "PUBLIC_BASE_URL", what: "הכתובת הקבועה של האתר, לקישורים לדף הלקוח ולקבצים", required: true, show: true },
         { env: "AGENT_SECRET", what: "מחרוזת אקראית ארוכה לחתימת קישורים (32+ תווים)", required: true },
         { env: "CRON_SECRET", what: "מחרוזת אקראית. Vercel משתמש בה להפעלת התזכורות והדוחות", required: true },

@@ -41,6 +41,16 @@ async function createDb(): Promise<Db> {
   if (url) {
     const { default: postgres } = await import("postgres");
     const sql = postgres(url, { max: 5, prepare: false });
+    // פרויקט Supabase משותף: כל הטבלאות של סער באזור נפרד (DB_SCHEMA, למשל saar), דרך משתמש ייעודי
+    // שזה האזור היחיד שלו. אם החיבור מצביע למקום אחר, לא ממשיכים, כדי לא לגעת בטבלאות של פרויקט אחר.
+    const schema = process.env.DB_SCHEMA?.trim();
+    if (schema) {
+      const [row] = (await sql.unsafe("select current_schema() as s")) as unknown as { s: string | null }[];
+      if (row?.s !== schema)
+        throw new Error(
+          `DB_SCHEMA=${schema} אבל החיבור עובד באזור "${row?.s ?? "ריק"}". צריך להתחבר עם המשתמש הייעודי (ראו docs/supabase-shared-project.sql)`,
+        );
+    }
     const db: Db = {
       async query(q, params = []) {
         return (await sql.unsafe(q, params as never[])) as never;
