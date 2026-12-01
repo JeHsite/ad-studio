@@ -6,7 +6,7 @@ import { SESSION_COOKIE, verifySessionToken } from "./lib/session";
  * פתוחים לעולם: דף הבית, מסך הכניסה, webhooks של Meta, הקרון (סוד משלו), דף הלקוח (טוקן), קבצים חתומים,
  * דפים משפטיים, ונכסים סטטיים (רקעים, לוגו, אייקונים).
  */
-const PUBLIC_EXACT = new Set(["/", "/login", "/api/auth/login", "/api/auth/logout", "/robots.txt"]);
+const PUBLIC_EXACT = new Set(["/", "/login", "/api/auth/login", "/api/auth/logout", "/api/health", "/robots.txt"]);
 const PUBLIC_PREFIX = ["/backgrounds/", "/brand/", "/icon", "/apple-icon", "/opengraph-image"];
 
 export function proxy(req: NextRequest) {
