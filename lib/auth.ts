@@ -189,8 +189,8 @@ export async function clearAttempts(key: string): Promise<void> {
 export function setupCodeMatches(code: string): boolean {
   const pass = process.env.ADMIN_PASSWORD;
   if (!pass) return process.env.NODE_ENV !== "production";
-  const a = createHash("sha256").update(code).digest();
-  const b = createHash("sha256").update(pass).digest();
+  const a = createHash("sha256").update(code.trim()).digest();
+  const b = createHash("sha256").update(pass.trim()).digest();
   return timingSafeEqual(a, b);
 }
 

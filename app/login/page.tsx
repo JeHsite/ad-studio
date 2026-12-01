@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { countUsers } from "@/lib/auth";
 import { safeNext } from "@/lib/session";
 import { AuthShell } from "../_brand/AuthShell";
@@ -10,6 +11,8 @@ export const metadata = { title: "כניסה" };
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; reset?: string }> }) {
   const { next, reset } = await searchParams;
   const noUsers = (await countUsers().catch(() => 1)) === 0;
+  // עוד אין אף חשבון: אין למי להיכנס. ישר ליצירת החשבון הראשון (הסיסמה מ-Vercel היא קוד ההקמה)
+  if (noUsers) redirect("/signup");
   return (
     <AuthShell
       title="כניסה לדשבורד"

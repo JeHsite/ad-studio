@@ -26,7 +26,7 @@ export default async function SignupPage({ searchParams }: { searchParams: Promi
   return (
     <AuthShell
       title={first ? "יצירת החשבון הראשון" : "הצטרפות לצוות"}
-      sub={first ? "החשבון הזה יהיה בעל החשבון, ויוכל להזמין את שאר הצוות." : "נשאר רק לבחור שם וסיסמה."}
+      sub={first ? "פעם ראשונה כאן: בוחרים אימייל וסיסמה אישית, ובשדה \"קוד הקמה\" מקלידים את הסיסמה שהגדרת ב-Vercel (ADMIN_PASSWORD). מעכשיו נכנסים עם האימייל והסיסמה החדשה." : "נשאר רק לבחור שם וסיסמה."}
       footer={footer}
     >
       <SignupForm first={first} invite={invite} inviteEmail={inv?.email ?? null} />

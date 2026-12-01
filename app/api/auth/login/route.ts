@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { allowAttempt, authenticate, clearAttempts, clientIp } from "@/lib/auth";
+import { allowAttempt, authenticate, clearAttempts, clientIp, countUsers } from "@/lib/auth";
 import { createSessionToken, safeNext, sessionCookie } from "@/lib/session";
 import { audit } from "@/lib/audit";
 
@@ -18,6 +18,8 @@ export async function POST(req: Request) {
   if (!okIp || !okMail) return NextResponse.json({ error: "יותר מדי ניסיונות. נסו שוב בעוד 15 דקות, או אפסו סיסמה" }, { status: 429 });
   if (!email || !password) return NextResponse.json({ error: "צריך אימייל וסיסמה" }, { status: 400 });
 
+  if ((await countUsers()) === 0)
+    return NextResponse.json({ error: "עוד לא נוצר אף חשבון. צריך קודם ליצור את החשבון הראשון (הסיסמה מ-Vercel משמשת שם כקוד ההקמה)", next: "/signup" }, { status: 409 });
   const user = await authenticate(email, password);
   if (!user) {
     await audit({ id: null, label: email.slice(0, 80) }, "login_failed", { details: { ip } });
