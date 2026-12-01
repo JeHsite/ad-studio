@@ -59,7 +59,7 @@ export default function Privacy() {
       </p>
 
       <h2>יצירת קשר</h2>
-      <p>{l.name} · {l.address} · <a href={`mailto:${l.email}`}>{l.email}</a></p>
+      <p>{l.name} (מספר עוסק {l.businessId}){l.address ? ` · ${l.address}` : ""} · <a href={`mailto:${l.email}`}>{l.email}</a></p>
 
       <p className="muted small">טיוטה לבדיקה משפטית לפני פרסום.</p>
     </main>

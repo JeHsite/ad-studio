@@ -39,7 +39,7 @@ export default function Terms() {
       <p>כל צד רשאי לסיים בהודעה מראש לפי ההסכם. עם הסיום, הגישה לנכסי Meta תוסר, והמידע יימחק לפי <a href="/privacy">מדיניות הפרטיות</a>.</p>
 
       <h2>יצירת קשר</h2>
-      <p>{l.name} · <a href={`mailto:${l.email}`}>{l.email}</a></p>
+      <p>{l.name} (מספר עוסק {l.businessId}) · <a href={`mailto:${l.email}`}>{l.email}</a></p>
       <p className="muted small">טיוטה לבדיקה משפטית לפני פרסום.</p>
     </main>
   );

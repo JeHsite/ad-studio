@@ -9,6 +9,14 @@ export const BRAND = {
   colors: { night: "#141a33", dusk: "#2a2f5c", moon: "#f1d39a", mist: "#e8ecf4" },
 } as const;
 
+/** החברה שמאחורי סער. מופיע בתחתית האתר, בדשבורד, בדוחות ובדפים המשפטיים */
+export const COMPANY = {
+  name: process.env.COMPANY_NAME || "ENH",
+  tagline: "Code, Vibe & Beyond",
+  businessId: process.env.COMPANY_BUSINESS_ID || "326149960",
+  email: process.env.COMPANY_EMAIL || "jehbuissnes@gmail.com",
+} as const;
+
 /**
  * הסמל: "כדור סערה". כדור זכוכית לילי עם עין הסערה בפנים: שלוש זרועות זהב שמסתחררות סביב העין,
  * מסגרת זהב והשתקפות אור, כדי שירגיש מוחשי ותלת-ממדי. עגול, כך שמתאים גם לתמונת פרופיל בוואטסאפ.

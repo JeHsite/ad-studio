@@ -3,6 +3,7 @@ import { BRAND } from "@/lib/brand";
 import { PACKAGES } from "@/lib/packages";
 import { Bg } from "./_brand/Bg";
 import { Logo, Mark } from "./_brand/Logo";
+import { MadeByEnh } from "./_brand/MadeByEnh";
 
 export const dynamic = "force-dynamic";
 
@@ -179,6 +180,7 @@ export default function Home() {
           <Link href="/login">כניסת צוות</Link>
         </nav>
         <span className="small">תמונות: Unsplash</span>
+        <MadeByEnh />
       </footer>
     </main>
   );

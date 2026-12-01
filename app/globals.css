@@ -521,3 +521,14 @@ table.t tbody tr:hover { background: color-mix(in srgb, var(--soft) 55%, transpa
 .nowrap { white-space: nowrap; }
 .t.audit td { vertical-align: top; }
 .t.audit tr.warnrow td { color: var(--warn); }
+
+/* ---------- נוצר בבית ENH ---------- */
+.enh-by { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 13px; }
+.enh-by img { height: 44px; width: auto; border-radius: 10px; display: block; }
+.enh-by .enh-label { opacity: .8; }
+.enh-by .enh-details { opacity: .75; }
+.enh-by a { color: inherit; }
+.lfoot .enh-by { flex-basis: 100%; justify-content: center; padding-top: 14px; border-top: 1px solid rgba(244,241,234,.1); }
+.dashfoot { max-width: 1180px; margin: 28px auto 0; padding: 18px 16px 28px; border-top: 1px solid var(--line); color: var(--muted); }
+.dashfoot .enh-by { justify-content: center; }
+.enh-by.compact img { height: 34px; }
