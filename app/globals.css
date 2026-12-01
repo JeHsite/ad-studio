@@ -405,3 +405,43 @@ table.t tbody tr:hover { background: color-mix(in srgb, var(--soft) 55%, transpa
 .kpi.strong { border-color: var(--gold); background: color-mix(in srgb, var(--gold-soft) 60%, var(--surface)); }
 .kpi.strong .kpi-value { color: var(--ink); }
 .report-head h1 { font-family: "Frank Ruhl Libre", serif; font-size: clamp(30px, 4vw, 40px); letter-spacing: -.015em; }
+
+/* ---------- מסכי כניסה / הרשמה / שחזור ---------- */
+.auth-logo { justify-self: start; text-decoration: none !important; }
+.auth-title { font-family: "Frank Ruhl Libre", serif; font-weight: 800; font-size: 28px; line-height: 1.15; margin: 0; letter-spacing: -.01em; }
+.auth-sub { margin: 6px 0 0; color: rgba(244, 241, 234, .75); font-size: 15px; line-height: 1.5; }
+.auth-field { display: grid; gap: 6px; }
+.login-form input[type="email"], .login-form input[type="text"], .login-form input[type="password"] { font: inherit; color: #f4f1ea; background: rgba(244, 241, 234, .08); border: 1px solid rgba(244, 241, 234, .3); border-radius: 12px; padding: 12px 14px; width: 100%; min-height: 48px; }
+.login-form input[readonly] { opacity: .7; }
+.login-form input:focus { outline: 2px solid #f1d39a; outline-offset: 1px; }
+.pw-wrap { position: relative; }
+.pw-wrap input { padding-left: 50px !important; }
+.pw-eye { position: absolute; left: 4px; top: 50%; transform: translateY(-50%); width: 42px; height: 42px; padding: 0; display: grid; place-items: center; background: transparent !important; border: 0 !important; color: rgba(244, 241, 234, .75); border-radius: 10px; }
+.pw-eye:hover { color: #f1d39a; background: rgba(244, 241, 234, .08) !important; filter: none; }
+.auth-hint { font-size: 13px; color: rgba(244, 241, 234, .6); line-height: 1.45; }
+.auth-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 14px; }
+.auth-row a, .auth-foot a, .auth-note a { color: #f1d39a; }
+.auth-check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; color: rgba(244, 241, 234, .85); }
+.auth-check input { width: 18px; height: 18px; accent-color: #f1d39a; }
+.auth-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 14px; color: rgba(244, 241, 234, .75); border-top: 1px solid rgba(244, 241, 234, .14); padding-top: 16px; }
+.auth-cta { font-weight: 700; }
+.muted-link { color: rgba(244, 241, 234, .6) !important; }
+.auth-ok { background: rgba(60, 207, 145, .12); border: 1px solid rgba(60, 207, 145, .35); color: #c9f4e0; border-radius: 12px; padding: 10px 14px; font-size: 14px; margin: 0; }
+.auth-note { background: rgba(244, 241, 234, .06); border: 1px solid rgba(244, 241, 234, .16); border-radius: 12px; padding: 12px 14px; font-size: 14px; line-height: 1.55; margin: 0; color: rgba(244, 241, 234, .85); }
+.auth-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: rgba(244, 241, 234, .06); border-radius: 999px; padding: 4px; }
+.auth-tabs button { background: transparent; border: 0; color: rgba(244, 241, 234, .75); font-weight: 600; padding: 8px 10px; font-size: 14px; }
+.auth-tabs button.on { background: #f1d39a; color: #141a33; }
+.auth-tabs button:hover { filter: none; }
+.login-card { gap: 18px; }
+
+/* דף הצוות */
+.linkbox { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; background: var(--field); border: 1px dashed var(--line-strong); border-radius: 12px; padding: 10px 12px; margin-top: 12px; }
+.linkbox code { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
+.linkbox .small { flex-basis: 100%; }
+.pwform { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; align-items: end; }
+.pwform .auth-field label { color: var(--muted); }
+.pwform input { font: inherit; color: var(--ink); background: var(--field); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; width: 100%; }
+.pwform .pw-eye { color: var(--muted); }
+.pwform .auth-hint { color: var(--muted); }
+.dashbar-me { color: rgba(244, 241, 234, .7); font-size: 14px; margin-inline-end: 10px; }
+@media (max-width: 600px) { .dashbar-me { display: none; } }

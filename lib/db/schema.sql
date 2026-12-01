@@ -181,3 +181,32 @@ create table if not exists uploads (
   data bytea not null default ''::bytea,
   created_at timestamptz not null default now()
 );
+
+-- משתמשים: כניסה עם אימייל וסיסמה (scrypt). בעל החשבון (owner) מזמין את שאר הצוות
+create table if not exists users (
+  id text primary key,
+  email text not null unique,
+  name text not null,
+  password_hash text not null,
+  role text not null default 'staff',        -- owner | staff
+  created_at timestamptz not null default now(),
+  last_login_at timestamptz
+);
+
+-- קישורים חד-פעמיים: איפוס סיסמה והזמנה לצוות. נשמר רק ה-hash של הקישור
+create table if not exists auth_tokens (
+  id text primary key,
+  kind text not null,                       -- reset | invite
+  user_id text references users(id) on delete cascade,
+  email text,
+  expires_at timestamptz not null,
+  used_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+-- הגבלת ניסיונות (כניסה, שחזור, הרשמה) לפי IP / אימייל
+create table if not exists auth_attempts (
+  key text primary key,
+  n integer not null default 0,
+  first_at timestamptz not null default now()
+);

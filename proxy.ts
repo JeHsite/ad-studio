@@ -2,17 +2,18 @@ import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, verifySessionToken } from "./lib/session";
 
 /**
- * הגנה על הדשבורד והסטודיו: כניסה במסך התחברות (עוגייה חתומה), או Basic Auth (משתמש admin) לסקריפטים.
+ * הגנה על הדשבורד והסטודיו: משתמש מחובר (עוגייה חתומה), או Basic Auth (admin + ADMIN_PASSWORD) לסקריפטים.
  * פתוחים לעולם: דף הבית, מסך הכניסה, webhooks של Meta, הקרון (סוד משלו), דף הלקוח (טוקן), קבצים חתומים,
  * דפים משפטיים, ונכסים סטטיים (רקעים, לוגו, אייקונים).
  */
-const PUBLIC_EXACT = new Set(["/", "/login", "/api/auth/login", "/api/auth/logout", "/api/health", "/robots.txt"]);
+const PUBLIC_EXACT = new Set(["/", "/login", "/signup", "/forgot", "/reset", "/api/auth/login", "/api/auth/logout", "/api/auth/signup", "/api/auth/forgot", "/api/auth/reset", "/api/health", "/robots.txt"]);
 const PUBLIC_PREFIX = ["/backgrounds/", "/brand/", "/icon", "/apple-icon", "/opengraph-image"];
 
 export function proxy(req: NextRequest) {
   // אף פעם לא סומכים על הכותרת הזו כשהיא מגיעה מבחוץ
   const headers = new Headers(req.headers);
   headers.delete("x-admin-ok");
+  headers.delete("x-user-id");
   const pass = process.env.ADMIN_PASSWORD;
   const path = req.nextUrl.pathname;
   const isFiles = path.startsWith("/api/files/");
@@ -29,20 +30,17 @@ export function proxy(req: NextRequest) {
   if (PUBLIC_EXACT.has(path) || PUBLIC_PREFIX.some((p) => path.startsWith(p))) return NextResponse.next({ request: { headers } });
   if (signedFile) return NextResponse.next({ request: { headers } }); // החתימה נבדקת ב-route
 
-  if (!pass) {
-    if (process.env.NODE_ENV === "production") return new NextResponse("ADMIN_PASSWORD לא הוגדר", { status: 503 });
+  // משתמש מחובר (עוגייה חתומה עם מזהה המשתמש)
+  const uid = verifySessionToken(req.cookies.get(SESSION_COOKIE)?.value);
+  if (uid) {
     headers.set("x-admin-ok", "1");
+    headers.set("x-user-id", uid);
     return NextResponse.next({ request: { headers } });
   }
 
-  const ok = () => {
-    headers.set("x-admin-ok", "1");
-    return NextResponse.next({ request: { headers } });
-  };
-  if (verifySessionToken(req.cookies.get(SESSION_COOKIE)?.value)) return ok();
-
+  // מפתח ניהול לסקריפטים: Basic Auth עם admin + ADMIN_PASSWORD
   const auth = req.headers.get("authorization") ?? "";
-  if (auth.startsWith("Basic ")) {
+  if (pass && auth.startsWith("Basic ")) {
     let decoded = "";
     try {
       decoded = atob(auth.slice(6));
@@ -50,7 +48,15 @@ export function proxy(req: NextRequest) {
       /* כותרת פגומה */
     }
     const i = decoded.indexOf(":");
-    if (i > 0 && decoded.slice(0, i) === "admin" && timingSafeEq(decoded.slice(i + 1), pass)) return ok();
+    if (i > 0 && decoded.slice(0, i) === "admin" && timingSafeEq(decoded.slice(i + 1), pass)) {
+      headers.set("x-admin-ok", "1");
+      return NextResponse.next({ request: { headers } });
+    }
+  }
+  // בפיתוח בלי סיסמה מוגדרת: פתוח (נוח לבדיקות מקומיות)
+  if (!pass && process.env.NODE_ENV !== "production" && !req.cookies.get(SESSION_COOKIE)) {
+    headers.set("x-admin-ok", "1");
+    return NextResponse.next({ request: { headers } });
   }
 
   // דפדפן שמנווט לדף: למסך הכניסה. בקשת API: 401

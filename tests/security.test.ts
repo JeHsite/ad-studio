@@ -78,25 +78,17 @@ test("טיוטה בת יותר מ-72 שעות לא מופעלת", async () => {
   assert.match((await repo.recentMessages(b.id)).at(-1)!.text, /ישנה/);
 });
 
-test("כניסה לדשבורד: עוגייה חתומה, זיוף ותפוגה נדחים, שינוי סיסמה מנתק, ואין הפניה לאתר חיצוני", async () => {
-  const prev = process.env.ADMIN_PASSWORD;
-  process.env.ADMIN_PASSWORD = "secret-1";
-  const { createSessionToken, verifySessionToken, passwordMatches, safeNext } = await import("../lib/session");
-  const t = createSessionToken();
-  assert.equal(verifySessionToken(t), true);
-  const [exp, sig] = t.split(".");
-  assert.equal(verifySessionToken(`${Number(exp) + 86400 * 365}.${sig}`), false, "הארכת תוקף בלי חתימה");
-  assert.equal(verifySessionToken(`${exp}.${sig.slice(0, -2)}xx`), false);
-  assert.equal(verifySessionToken(createSessionToken(Date.now() - 30 * 86400_000)), false, "פג תוקף");
-  assert.equal(verifySessionToken("garbage"), false);
-  assert.equal(passwordMatches("secret-1"), true);
-  assert.equal(passwordMatches("secret-2"), false);
-  process.env.ADMIN_PASSWORD = "secret-2";
-  assert.equal(verifySessionToken(t), false, "שינוי סיסמה מבטל חיבורים קיימים");
+test("חיבור משתמש: עוגייה חתומה עם מזהה, זיוף ותפוגה נדחים, ואין הפניה לאתר חיצוני", async () => {
+  const { createSessionToken, verifySessionToken, safeNext } = await import("../lib/session");
+  const t = createSessionToken("usr_abc123");
+  assert.equal(verifySessionToken(t), "usr_abc123");
+  const [uid, exp, sig] = t.split(".");
+  assert.equal(verifySessionToken(`usr_other.${exp}.${sig}`), null, "אי אפשר להחליף משתמש");
+  assert.equal(verifySessionToken(`${uid}.${Number(exp) + 86400 * 365}.${sig}`), null, "הארכת תוקף בלי חתימה");
+  assert.equal(verifySessionToken(createSessionToken("usr_abc123", 1, Date.now() - 3 * 86400_000)), null, "פג תוקף");
+  assert.equal(verifySessionToken("garbage"), null);
   assert.equal(safeNext("/dashboard/biz_1?x=1"), "/dashboard/biz_1?x=1");
   assert.equal(safeNext("//evil.com"), "/dashboard");
   assert.equal(safeNext("https://evil.com"), "/dashboard");
   assert.equal(safeNext("/\\evil.com"), "/dashboard");
-  if (prev === undefined) delete process.env.ADMIN_PASSWORD;
-  else process.env.ADMIN_PASSWORD = prev;
 });
