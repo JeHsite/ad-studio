@@ -211,5 +211,47 @@ create table if not exists auth_attempts (
   first_at timestamptz not null default now()
 );
 
+-- יומן פעולות: מי שינה מה ומתי (לפני/אחרי). לא נמחק עם המשתמש, כדי שההיסטוריה תישאר
+create table if not exists audit_log (
+  id bigserial primary key,
+  at timestamptz not null default now(),
+  actor text not null,
+  actor_id text,
+  business_id text,
+  action text not null,
+  details jsonb not null default '{}'
+);
+create index if not exists audit_log_at_idx on audit_log (at desc);
+create index if not exists audit_log_biz_idx on audit_log (business_id, at desc);
+
 -- מדריך השימוש: מתי המשתמש ראה אותו (ריק = הכניסה הבאה פותחת את המדריך)
 alter table users add column if not exists guide_seen_at timestamptz;
+
+-- ארגונים (בסיס למוצר רב-סוכנויות): היום יש ארגון אחד, הסוכנות שלך, וכל הנתונים שייכים אליו.
+-- ביום שסער נמכר לסוכנויות אחרות, מדליקים מתגים ומוסיפים מסכים, בלי להעביר נתונים.
+create table if not exists organizations (
+  id text primary key,
+  name text not null,
+  plan text not null default 'internal',     -- internal = בלי הגבלות ובלי מסך תשלום
+  branding jsonb not null default '{}',      -- שם הסוכן, לוגו וצבעים לכל ארגון (בהמשך)
+  created_at timestamptz not null default now()
+);
+insert into organizations (id, name) values ('org_main', 'הסוכנות') on conflict (id) do nothing;
+alter table businesses add column if not exists organization_id text not null default 'org_main' references organizations(id);
+alter table users add column if not exists organization_id text not null default 'org_main' references organizations(id);
+alter table audit_log add column if not exists organization_id text not null default 'org_main';
+create index if not exists businesses_org_idx on businesses (organization_id);
+create index if not exists users_org_idx on users (organization_id);
+
+-- מתגי מוצר ברמת המערכת. כבויים עד שמחליטים להפוך את סער למוצר שנמכר
+create table if not exists feature_flags (
+  key text primary key,
+  enabled boolean not null default false,
+  note text
+);
+insert into feature_flags (key, enabled, note) values
+  ('open_signup', false, 'הרשמה פתוחה לכל סוכנות. כבוי = כניסה בהזמנה בלבד'),
+  ('billing', false, 'מסך מנוי וסליקה'),
+  ('multi_org', false, 'יצירת ארגונים נוספים'),
+  ('client_portal', false, 'כניסה של בעלי העסקים לפורטל משלהם')
+on conflict (key) do nothing;

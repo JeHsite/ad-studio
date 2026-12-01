@@ -1,3 +1,4 @@
+import { audit } from "../audit";
 import type { Outbox } from "../channels/outbox";
 import * as repo from "../db/repo";
 import { launchCampaign, setCampaignBudget, uploadAdImage, uploadAdVideo, type CampaignDraft, type CreativeMedia } from "../meta/ads";
@@ -123,6 +124,8 @@ async function execute(business: repo.Business, a: repo.PendingAction): Promise<
 export async function handleApproval(business: repo.Business, verb: ApprovalVerb, actionId: string, out: Outbox) {
   const a = await repo.getPending(actionId);
   if (!a || a.business_id !== business.id) return out.text("לא מצאתי את הבקשה הזו 🤔");
+  const who = { id: null, label: out.channel === "web" ? "סימולטור בדשבורד (בשם בעל העסק)" : `בעל העסק (${out.to ?? business.owner_phones[0] ?? "וואטסאפ"})` };
+  const what = { type: a.type, summary: describeAction(a).split("\n")[0].slice(0, 160) };
 
   if (a.status === "pending" && Date.now() - Date.parse(a.created_at) > APPROVAL_TTL_MS) {
     await repo.transitionPending(a.id, "pending", "expired");
@@ -134,17 +137,20 @@ export async function handleApproval(business: repo.Business, verb: ApprovalVerb
   }
   if (verb === "edit") {
     const done = await repo.transitionPending(a.id, "pending", "rejected");
+    if (done) await audit(who, "approval_edit", { business_id: business.id, details: what });
     if (done && a.type === "content_week") await repo.setScheduledPostsStatus(business.id, (a.payload as { post_ids: string[] }).post_ids, "draft", "cancelled");
     return out.text(done ? "בשמחה. מה לשנות? (למשל: תקציב, טקסט, תמונה, קהל או אזור)" : "הבקשה הזו כבר טופלה.");
   }
   if (verb === "reject") {
     const done = await repo.transitionPending(a.id, "pending", "rejected");
+    if (done) await audit(who, "approval_rejected", { business_id: business.id, details: what });
     if (done && a.type === "content_week") await repo.setScheduledPostsStatus(business.id, (a.payload as { post_ids: string[] }).post_ids, "draft", "cancelled");
     return out.text(done ? "בוטל. רוצה שאשנה משהו בטיוטה?" : "הבקשה הזו כבר טופלה.");
   }
   // אישור: מעבר אטומי pending→approved, ורק מי שהצליח מבצע
   const claimed = await repo.transitionPending(a.id, "pending", "approved");
   if (!claimed) return out.text("הבקשה הזו כבר טופלה ✔️");
+  await audit(who, "approval_approved", { business_id: business.id, details: what });
   try {
     const msg = await execute(business, a);
     await repo.transitionPending(a.id, "approved", "executed", { message: msg });

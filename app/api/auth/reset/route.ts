@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { allowAttempt, clientIp, consumeToken, findUserByEmail, getUser, passwordProblem, peekToken, setPassword, setupCodeMatches } from "@/lib/auth";
 import { createSessionToken, sessionCookie } from "@/lib/session";
+import { audit } from "@/lib/audit";
 
 export const runtime = "nodejs";
 
@@ -31,6 +32,7 @@ export async function POST(req: Request) {
   const user = userId ? await getUser(userId) : null;
   if (!user) return NextResponse.json({ error: "החשבון לא נמצא" }, { status: 404 });
   await setPassword(user.id, password);
+  await audit({ id: user.id, label: user.name }, "password_reset", { details: { via: token ? "link" : "recovery_code" } });
   const c = sessionCookie(createSessionToken(user.id, 1), 1);
   const res = NextResponse.json({ ok: true, next: "/dashboard" });
   res.cookies.set(c.name, c.value, c.options);

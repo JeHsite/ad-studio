@@ -1,3 +1,4 @@
+import { actorFrom, audit } from "@/lib/audit";
 import { NextResponse } from "next/server";
 import { setLeadStatus } from "@/lib/agent/leads";
 import * as repo from "@/lib/db/repo";
@@ -13,5 +14,6 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   const business = await repo.getBusiness(lead.business_id);
   if (!business || !status) return NextResponse.json({ error: "בקשה לא תקינה" }, { status: 400 });
   const r = await setLeadStatus(business, id, status, deal_value === undefined ? undefined : deal_value);
+  await audit(await actorFrom(req), "lead_status", { business_id: business.id, details: { lead: String(lead.data.full_name ?? lead.id), from: lead.status, to: status, deal_value: deal_value ?? null } });
   return NextResponse.json(r);
 }

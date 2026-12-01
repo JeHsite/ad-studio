@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { allowAttempt, authenticate, clearAttempts, clientIp } from "@/lib/auth";
 import { createSessionToken, safeNext, sessionCookie } from "@/lib/session";
+import { audit } from "@/lib/audit";
 
 export const runtime = "nodejs";
 
@@ -18,7 +19,11 @@ export async function POST(req: Request) {
   if (!email || !password) return NextResponse.json({ error: "צריך אימייל וסיסמה" }, { status: 400 });
 
   const user = await authenticate(email, password);
-  if (!user) return NextResponse.json({ error: "האימייל או הסיסמה לא נכונים" }, { status: 401 });
+  if (!user) {
+    await audit({ id: null, label: email.slice(0, 80) }, "login_failed", { details: { ip } });
+    return NextResponse.json({ error: "האימייל או הסיסמה לא נכונים" }, { status: 401 });
+  }
+  await audit({ id: user.id, label: user.name }, "login", { details: { ip, remember } });
 
   await clearAttempts(`login:mail:${email.toLowerCase()}`);
   const days = remember ? 30 : 1;

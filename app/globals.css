@@ -515,3 +515,9 @@ table.t tbody tr:hover { background: color-mix(in srgb, var(--soft) 55%, transpa
   .g-ch summary { padding: 14px 12px; gap: 10px; }
   .g-ico { flex-basis: 38px; height: 38px; font-size: 19px; }
 }
+
+/* ---------- יומן פעולות ---------- */
+.tscroll { overflow-x: auto; }
+.nowrap { white-space: nowrap; }
+.t.audit td { vertical-align: top; }
+.t.audit tr.warnrow td { color: var(--warn); }

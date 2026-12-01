@@ -117,3 +117,16 @@ test("צוות: רק בעל החשבון מזמין ומסיר; חבר צוות 
   assert.equal((await POST(req(owner.id, { action: "remove", user_id: dana.id }))).status, 200);
   assert.equal(await findUserByEmail("dana@example.com"), null);
 });
+
+test("יומן פעולות: נרשם עם מי/מה/מתי, ושינויים מוצגים כלפני/אחרי בלי סודות", async () => {
+  const { audit, listAudit, diff } = await import("../lib/audit");
+  await audit({ id: null, label: "דנה" }, "business_updated", { business_id: "biz_x", details: { changed: diff({ max_daily_budget: 50 }, { max_daily_budget: 80 }, "settings.") } });
+  await audit({ id: null, label: "דנה" }, "login");
+  const all = await listAudit();
+  assert.equal(all[0].action, "login");
+  const biz = await listAudit({ business_id: "biz_x" });
+  assert.equal(biz.length, 1);
+  assert.deepEqual(biz[0].details.changed, { "settings.max_daily_budget": [50, 80] });
+  assert.deepEqual(diff({ access_token: "a" }, { access_token: "b" }), { access_token: ["•••", "•••"] });
+  assert.deepEqual(diff({ a: 1 }, { a: 1 }), {});
+});

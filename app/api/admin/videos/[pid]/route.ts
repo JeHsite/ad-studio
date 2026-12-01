@@ -1,3 +1,4 @@
+import { actorFrom, audit } from "@/lib/audit";
 import { NextResponse } from "next/server";
 import { Outbox, sendProactive } from "@/lib/channels/outbox";
 import * as repo from "@/lib/db/repo";
@@ -66,10 +67,12 @@ export async function POST(req: Request, { params }: Ctx) {
   }
   if (action === "approve") {
     await vrepo.updateVideoProject(pid, { status: "approved" });
+    await audit(await actorFrom(req), "video_approved", { business_id: business.id, details: { title: project.title } });
     return NextResponse.json({ project: await vrepo.getVideoProject(pid) });
   }
   if (action === "send") {
     if (!project.output_asset_id) return NextResponse.json({ error: "צריך לרנדר קודם" }, { status: 400 });
+    await audit(await actorFrom(req), "video_sent", { business_id: business.id, details: { title: project.title } });
     const inWindow = !!business.last_inbound_at && Date.now() - Date.parse(business.last_inbound_at) < 23.5 * 3600 * 1000;
     if (inWindow) {
       await deliverVideo(new Outbox(business, "whatsapp"), {

@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { PasswordField } from "../../_brand/AuthFields";
+import { AuditTable } from "../../_brand/AuditTable";
+import type { AuditEntry } from "@/lib/audit";
 
 interface U {
   id: string;
@@ -16,6 +18,7 @@ interface Data {
   is_owner: boolean;
   users: U[];
   email_service: boolean;
+  audit: AuditEntry[];
 }
 
 const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString("he-IL", { dateStyle: "short", timeStyle: "short" }) : "עוד לא נכנס/ה");
@@ -139,6 +142,14 @@ export function TeamView() {
             <PasswordField id="new" name="password" label="סיסמה חדשה" autoComplete="new-password" hint="לפחות 8 תווים, לא רק מספרים" minLength={8} />
             <div><button type="submit">עדכון סיסמה</button></div>
           </form>
+        </div>
+      )}
+
+      {d.is_owner && (
+        <div className="card">
+          <h2>יומן פעולות</h2>
+          <p className="small muted">מי נכנס, מי שינה מה, ומה בעלי העסקים אישרו. נשמר גם אחרי שמשתמש הוסר.</p>
+          <div className="tscroll"><AuditTable entries={d.audit ?? []} /></div>
         </div>
       )}
 

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { audit } from "@/lib/audit";
 import { allowAttempt, clientIp, consumeToken, countUsers, createUser, passwordProblem, peekToken, setupCodeMatches, validEmail } from "@/lib/auth";
 import { createSessionToken, sessionCookie } from "@/lib/session";
 
@@ -37,6 +38,7 @@ export async function POST(req: Request) {
   try {
     const user = await createUser({ email, name, password, role });
     if (!first) await consumeToken(invite, "invite");
+    await audit({ id: user.id, label: user.name }, "signup", { details: { email: user.email, role } });
     const c = sessionCookie(createSessionToken(user.id, 30), 30);
     const res = NextResponse.json({ ok: true, next: "/dashboard/guide?welcome=1", role });
     res.cookies.set(c.name, c.value, c.options);

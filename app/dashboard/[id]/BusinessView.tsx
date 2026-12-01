@@ -1,5 +1,7 @@
 "use client";
 
+import { AuditTable } from "../../_brand/AuditTable";
+import type { AuditEntry } from "@/lib/audit";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { VideoTab } from "./VideoTab";
@@ -19,7 +21,7 @@ interface Data {
   usd_ils: number;
 }
 
-const TABS = ["שיחה", "תיק עסק", "אישורים", "קמפיינים", "לידים", "תוכן", "וידאו", "משימות", "חיבורים"] as const;
+const TABS = ["שיחה", "תיק עסק", "אישורים", "קמפיינים", "לידים", "תוכן", "וידאו", "משימות", "חיבורים", "יומן"] as const;
 type Tab = (typeof TABS)[number];
 
 const STATUS_HE: Record<string, string> = {
@@ -175,6 +177,7 @@ export function BusinessView({ id, agentName }: { id: string; agentName: string 
           )}
         </div>
       )}
+      {tab === "יומן" && <BusinessAudit businessId={b.id} />}
       {tab === "חיבורים" && (
         <>
           <Onboarding business={b} onPickAsset={load} />
@@ -182,6 +185,22 @@ export function BusinessView({ id, agentName }: { id: string; agentName: string 
         </>
       )}
     </main>
+  );
+}
+
+// ---------- יומן פעולות של העסק ----------
+
+function BusinessAudit({ businessId }: { businessId: string }) {
+  const [entries, setEntries] = useState<AuditEntry[] | null>(null);
+  useEffect(() => {
+    fetch(`/api/admin/audit?business_id=${businessId}`).then((r) => r.json()).then(setEntries).catch(() => setEntries([]));
+  }, [businessId]);
+  return (
+    <div className="card">
+      <h2>יומן פעולות</h2>
+      <p className="small muted">כל שינוי בהגדרות, כל אישור או ביטול של בעל העסק, וכל עדכון ליד: מי, מתי, ומה היה לפני.</p>
+      {entries ? <div className="tscroll"><AuditTable entries={entries} showBusiness={false} /></div> : <p className="muted">טוען…</p>}
+    </div>
   );
 }
 

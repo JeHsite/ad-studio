@@ -1,3 +1,4 @@
+import { actorFrom, audit, diff } from "@/lib/audit";
 import { NextResponse } from "next/server";
 import * as repo from "@/lib/db/repo";
 
@@ -31,7 +32,15 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     settings?: repo.BusinessSettings;
     profile?: Partial<repo.BusinessProfile>;
   };
+  const before = await repo.getBusiness(id);
+  if (!before) return NextResponse.json({ error: "העסק לא נמצא" }, { status: 404 });
   if (body.profile) await repo.updateProfile(id, body.profile);
   const b = await repo.updateBusiness(id, { name: body.name, owner_phones: body.owner_phones, meta: body.meta, settings: body.settings });
+  const changed = {
+    ...diff({ name: before.name, owner_phones: before.owner_phones }, { name: b.name, owner_phones: b.owner_phones }),
+    ...diff(before.settings as Record<string, unknown>, b.settings as Record<string, unknown>, "settings."),
+    ...diff(before.meta as Record<string, unknown>, b.meta as Record<string, unknown>, "meta."),
+  };
+  if (Object.keys(changed).length) await audit(await actorFrom(req), "business_updated", { business_id: id, details: { changed } });
   return NextResponse.json(b);
 }
