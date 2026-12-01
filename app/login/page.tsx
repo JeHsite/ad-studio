@@ -5,7 +5,7 @@ import { Logo } from "../_brand/Logo";
 import { LoginForm } from "./LoginForm";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "כניסה · סהר" };
+export const metadata = { title: "כניסה" };
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   const { next } = await searchParams;
