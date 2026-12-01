@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { Logo } from "../_brand/Logo";
+import { BRAND } from "@/lib/brand";
 import { useEffect, useState } from "react";
 import type { Business } from "@/lib/db/repo";
 
@@ -46,11 +48,12 @@ export function BusinessList({ agentName, status }: { agentName: string; status:
   return (
     <main className="wrap">
       <header className="top">
-        <h1>{agentName}</h1>
-        <span>מנהלת השיווק בוואטסאפ · דשבורד סוכנות</span>
+        <h1 style={{ margin: 0 }}><Logo size={26} tone="dark" /></h1>
+        <span>{agentName !== BRAND.name ? `${agentName} · ` : ""}דשבורד סוכנות</span>
         <nav style={{ marginInlineStart: "auto" }} className="row small">
           <Link href="/dashboard/setup">הגדרות</Link>
           <Link href="/studio">סטודיו קמפיינים</Link>
+          <form action="/api/auth/logout" method="post"><button className="dash-logout" type="submit">יציאה</button></form>
         </nav>
       </header>
 

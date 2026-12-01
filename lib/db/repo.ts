@@ -14,7 +14,7 @@ export interface BusinessProfile {
   links?: { website?: string; landing?: string; facebook?: string; instagram?: string; whatsapp?: string };
   brand_color?: string;
   logo_asset_id?: string;
-  notes?: string[];            // "נוגה, תזכרי את זה"
+  notes?: string[];            // "סהר, תזכרי את זה"
   website_scan_at?: string;
   onboarded_at?: string;       // סיום שיחת ההיכרות
   meta_ready_at?: string;      // כל בדיקות החיבור ל-Meta עברו

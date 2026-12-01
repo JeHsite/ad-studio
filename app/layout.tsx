@@ -6,10 +6,14 @@ import "@fontsource/heebo/800.css";
 import "@fontsource/frank-ruhl-libre/500.css";
 import "@fontsource/frank-ruhl-libre/800.css";
 import "./globals.css";
+import { BRAND } from "@/lib/brand";
 
 export const metadata: Metadata = {
-  title: "Ad Studio",
-  description: "מקישור לאתר לחבילת קמפיין: אסטרטגיה, טקסטים ותמונות",
+  metadataBase: new URL(process.env.PUBLIC_BASE_URL || "http://localhost:3000"),
+  title: { default: `${BRAND.name} · ${BRAND.tagline}`, template: `%s · ${BRAND.name}` },
+  description: `${BRAND.name} מכינה מודעות וסרטונים, מעלה קמפיינים באישורך, מעבירה כל ליד מיד ושולחת דוח שבועי. הכל בשיחת וואטסאפ אחת.`,
+  applicationName: BRAND.name,
+  openGraph: { type: "website", locale: "he_IL", siteName: BRAND.name, title: `${BRAND.name} · ${BRAND.tagline}` },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

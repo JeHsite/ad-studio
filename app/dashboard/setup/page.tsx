@@ -79,7 +79,7 @@ function groups(): { title: string; note?: string; items: Item[] }[] {
         { env: "AGENCY_ADDRESS", what: "כתובת העסק (מומלץ במדיניות פרטיות)", show: true },
         { env: "AGENCY_ADMIN_PHONES", what: "הטלפון שלך: התראות לצוות בוואטסאפ", show: true },
         { env: "AGENCY_LOGO_URL", what: "קישור ללוגו, לדוח החודשי ולדף הלקוח", show: true },
-        { env: "AGENT_NAME", what: "שם הסוכנת (ברירת מחדל: נוגה)", show: true },
+        { env: "AGENT_NAME", what: "שם הסוכנת (ברירת מחדל: סהר, שם המותג)", show: true },
       ],
     },
   ];

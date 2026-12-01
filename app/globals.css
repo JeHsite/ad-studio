@@ -196,3 +196,113 @@ table.t.setup code { font-size: 13px; }
 .tl .tx { font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tl.k-clip { border-top-color: #3b5bdb; } .tl.k-image { border-top-color: #2b8a3e; } .tl.k-ai { border-top-color: #ae3ec9; } .tl.k-title { border-top-color: #e8590c; } .tl.k-end { border-top-color: #17171a; }
 .tl.add { flex: 0 0 auto; min-width: 80px; border-style: dashed; border-top-width: 1px; color: var(--accent); place-items: center; cursor: pointer; }
+
+/* ---------- מותג: סהר ---------- */
+.logo { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; }
+.logo-name { font-family: "Frank Ruhl Libre", serif; font-weight: 800; line-height: 1; letter-spacing: -.01em; }
+.logo-sub { font-size: 13px; opacity: .75; margin-inline-start: 6px; padding-inline-start: 10px; border-inline-start: 1px solid currentColor; }
+
+/* רקע תמונה: התמונה ממלאת את האזור, הטשטוש הזעיר מתחתיה עד שהיא נטענת */
+.bg { position: absolute; inset: 0; background-size: cover; background-position: center; overflow: hidden; z-index: 0; }
+.bg img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.shade { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+
+/* ---------- דף הבית ---------- */
+.landing { --night: #141a33; --moon: #f1d39a; --cream: #f4f1ea; background: var(--night); color: var(--cream); overflow-x: clip; }
+.landing h1, .landing h2 { font-family: "Frank Ruhl Libre", serif; font-weight: 800; letter-spacing: -.015em; line-height: 1.08; margin: 0 0 14px; }
+.landing h1 { font-size: clamp(42px, 6.4vw, 78px); }
+.landing h2 { font-size: clamp(30px, 4vw, 46px); }
+.landing h3 { font-size: 19px; margin: 0 0 6px; }
+.landing p { margin: 0; }
+.landing .lead { font-size: clamp(17px, 1.6vw, 20px); line-height: 1.6; opacity: .92; max-width: 56ch; }
+.landing a { color: inherit; }
+.band { position: relative; isolation: isolate; padding-block: clamp(64px, 9vw, 120px); padding-left: max(5vw, 16px, env(safe-area-inset-left, 0px)); padding-right: max(5vw, 16px, env(safe-area-inset-right, 0px)); }
+.band > .inner, .hero-grid, .lnav { position: relative; z-index: 2; max-width: 1200px; margin-inline: auto; }
+.shade-hero { background: linear-gradient(270deg, rgba(20,26,51,.88) 0%, rgba(20,26,51,.55) 45%, rgba(20,26,51,.15) 100%), linear-gradient(0deg, rgba(20,26,51,.9) 0%, rgba(20,26,51,0) 30%); }
+.shade-dark { background: linear-gradient(180deg, rgba(20,26,51,.78), rgba(20,26,51,.62) 50%, rgba(20,26,51,.85)); }
+.shade-light { background: linear-gradient(180deg, rgba(250,244,236,.94), rgba(250,244,236,.78) 55%, rgba(250,244,236,.55)); }
+.shade-final { background: radial-gradient(ellipse at 50% 60%, rgba(20,26,51,.35), rgba(20,26,51,.85) 70%); }
+
+.hero { min-height: min(100svh, 940px); display: flex; flex-direction: column; padding-top: calc(env(safe-area-inset-top, 0px) + 22px); margin-top: calc(-1 * env(safe-area-inset-top, 0px)); }
+.lnav { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.lnav-links { display: flex; gap: clamp(12px, 2.4vw, 28px); align-items: center; font-weight: 500; font-size: 15px; }
+.lnav-links a { text-decoration: none; opacity: .88; }
+.lnav-links a:hover { opacity: 1; }
+.lnav-login { border: 1px solid rgba(244,241,234,.5); border-radius: 999px; padding: 6px 16px; opacity: 1 !important; }
+.hero-grid { flex: 1; width: 100%; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); gap: clamp(28px, 5vw, 64px); align-items: center; padding-top: clamp(36px, 6vw, 72px); }
+.cta-row { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 28px; }
+.btn-moon, .btn-ghost { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 26px; border-radius: 999px; font-weight: 700; font-size: 17px; text-decoration: none; cursor: pointer; }
+.btn-moon { background: var(--moon, #f1d39a); color: #141a33; border: 0; box-shadow: 0 6px 24px rgba(241,211,154,.25); }
+.btn-moon:hover { filter: brightness(1.06); }
+.btn-moon:disabled { opacity: .6; }
+.btn-ghost { border: 1px solid rgba(244,241,234,.55); color: var(--cream); }
+.btn-ghost:hover { background: rgba(244,241,234,.08); }
+
+.phone { justify-self: center; width: min(100%, 360px); background: rgba(14,19,38,.72); border: 1px solid rgba(244,241,234,.16); border-radius: 30px; padding: 14px; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 30px 80px rgba(0,0,0,.35); }
+.phone-top { display: flex; align-items: center; gap: 8px; padding: 6px 8px 12px; border-bottom: 1px solid rgba(244,241,234,.12); }
+.phone-top span { font-size: 12px; opacity: .65; }
+.lchat { display: grid; gap: 10px; padding: 14px 4px 6px; font-size: 15px; line-height: 1.45; }
+.lmsg { max-width: 86%; padding: 9px 12px; border-radius: 16px; }
+.lmsg.me { justify-self: start; background: #2e6b52; border-start-start-radius: 4px; }
+.lmsg.her { justify-self: end; background: rgba(244,241,234,.1); border-start-end-radius: 4px; }
+.lmsg.btns { justify-self: end; display: flex; gap: 6px; padding: 0; background: none; }
+.lmsg.btns span { border: 1px solid rgba(241,211,154,.6); color: var(--moon); border-radius: 999px; padding: 5px 12px; font-size: 14px; font-weight: 700; }
+
+.light { color: #141a33; }
+.steps3 { list-style: none; margin: 32px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.steps3 li { background: rgba(255,255,255,.72); border: 1px solid rgba(20,26,51,.1); border-radius: 18px; padding: 22px; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.steps3 p { line-height: 1.6; color: #39405e; }
+.num { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: #141a33; color: #f1d39a; font-family: "Frank Ruhl Libre", serif; font-weight: 800; font-size: 20px; margin-bottom: 12px; }
+
+.glass { background: rgba(14,19,38,.5); border: 1px solid rgba(244,241,234,.16); border-radius: 18px; padding: 22px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.glass p { line-height: 1.6; opacity: .88; }
+.fgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 32px; }
+
+.split { color: var(--cream); }
+.split-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr); gap: clamp(28px, 5vw, 64px); align-items: center; }
+.checks { list-style: none; padding: 0; margin: 20px 0 0; display: grid; gap: 10px; }
+.checks li { position: relative; padding-inline-start: 26px; line-height: 1.5; }
+.checks li::before { content: ""; position: absolute; inset-inline-start: 0; top: .5em; width: 12px; height: 6px; border-inline-start: 2px solid var(--moon, #f1d39a); border-bottom: 2px solid var(--moon, #f1d39a); transform: rotate(-45deg) scaleX(-1); }
+.reel { position: relative; justify-self: center; width: min(100%, 290px); aspect-ratio: 9 / 16; border-radius: 26px; overflow: hidden; box-shadow: 0 30px 70px rgba(0,0,0,.4); border: 1px solid rgba(244,241,234,.2); display: grid; align-content: center; justify-items: center; gap: 14px; text-align: center; }
+.reel-text { position: relative; z-index: 2; font-family: "Frank Ruhl Libre", serif; font-weight: 800; font-size: 30px; line-height: 1.15; background: rgba(20,26,51,.75); padding: 8px 14px; border-radius: 10px; }
+.reel-cta { position: absolute; z-index: 2; bottom: 9%; background: var(--moon, #f1d39a); color: #141a33; font-weight: 800; border-radius: 999px; padding: 8px 18px; font-size: 15px; }
+
+.plans { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-top: 32px; max-width: 900px; }
+.plan h3 { font-family: "Frank Ruhl Libre", serif; font-size: 28px; }
+.plan .price { font-size: 20px; font-weight: 700; color: var(--moon, #f1d39a); margin: 4px 0 6px; white-space: nowrap; }
+.plan.featured { border-color: rgba(241,211,154,.6); background: rgba(14,19,38,.62); }
+.muted-l { opacity: .7; margin-top: 16px !important; }
+
+.final { text-align: center; min-height: 560px; display: grid; align-items: center; }
+.final-inner { display: grid; justify-items: center; gap: 10px; }
+.final .lead { margin: 0 auto 18px; }
+
+.lfoot { display: flex; flex-wrap: wrap; gap: 16px 28px; align-items: center; justify-content: space-between; padding: 26px max(5vw, 16px); background: #0e1326; color: rgba(244,241,234,.8); }
+.lfoot nav { display: flex; flex-wrap: wrap; gap: 18px; font-size: 14px; }
+.lfoot a { text-decoration: none; }
+.lfoot a:hover { text-decoration: underline; }
+
+@media (max-width: 900px) {
+  .hero-grid, .split-grid { grid-template-columns: minmax(0, 1fr); }
+  .fgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .steps3 { grid-template-columns: minmax(0, 1fr); }
+  .shade-hero { background: linear-gradient(180deg, rgba(20,26,51,.55) 0%, rgba(20,26,51,.82) 55%, rgba(20,26,51,.95) 100%); }
+}
+@media (max-width: 600px) {
+  .fgrid, .plans { grid-template-columns: minmax(0, 1fr); }
+  .lnav-links a:not(.lnav-login) { display: none; }
+  .plan .price { white-space: normal; }
+}
+
+/* ---------- מסך כניסה ---------- */
+.login { position: relative; isolation: isolate; min-height: 100svh; display: grid; place-items: center; padding: 24px max(5vw, 16px); background: #0b0f1f; color: #f4f1ea; }
+.shade-login { background: radial-gradient(ellipse at 50% 45%, rgba(11,15,31,.25), rgba(11,15,31,.8) 75%); }
+.login-card { position: relative; z-index: 2; width: min(100%, 400px); display: grid; gap: 22px; padding: 32px 28px; }
+.login-form { display: grid; gap: 10px; }
+.login-form .f { color: rgba(244,241,234,.75); }
+.login-form input[type="password"] { font: inherit; color: #f4f1ea; background: rgba(244,241,234,.08); border: 1px solid rgba(244,241,234,.3); border-radius: 12px; padding: 12px 14px; width: 100%; }
+.login-form input:focus { outline: 2px solid #f1d39a; outline-offset: 1px; }
+.login-form .btn-moon { margin-top: 6px; width: 100%; }
+.login-err { color: #ffb4b4; font-size: 14px; }
+.login-back { color: rgba(244,241,234,.7); text-decoration: none; justify-self: center; }
+.dash-logout { background: none; border: 1px solid var(--line); color: var(--muted); font-weight: 500; padding: 5px 12px; font-size: 13px; }

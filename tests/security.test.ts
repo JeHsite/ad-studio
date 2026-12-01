@@ -77,3 +77,26 @@ test("טיוטה בת יותר מ-72 שעות לא מופעלת", async () => {
   assert.equal((await repo.getPending(a.id))!.status, "expired");
   assert.match((await repo.recentMessages(b.id)).at(-1)!.text, /ישנה/);
 });
+
+test("כניסה לדשבורד: עוגייה חתומה, זיוף ותפוגה נדחים, שינוי סיסמה מנתק, ואין הפניה לאתר חיצוני", async () => {
+  const prev = process.env.ADMIN_PASSWORD;
+  process.env.ADMIN_PASSWORD = "secret-1";
+  const { createSessionToken, verifySessionToken, passwordMatches, safeNext } = await import("../lib/session");
+  const t = createSessionToken();
+  assert.equal(verifySessionToken(t), true);
+  const [exp, sig] = t.split(".");
+  assert.equal(verifySessionToken(`${Number(exp) + 86400 * 365}.${sig}`), false, "הארכת תוקף בלי חתימה");
+  assert.equal(verifySessionToken(`${exp}.${sig.slice(0, -2)}xx`), false);
+  assert.equal(verifySessionToken(createSessionToken(Date.now() - 30 * 86400_000)), false, "פג תוקף");
+  assert.equal(verifySessionToken("garbage"), false);
+  assert.equal(passwordMatches("secret-1"), true);
+  assert.equal(passwordMatches("secret-2"), false);
+  process.env.ADMIN_PASSWORD = "secret-2";
+  assert.equal(verifySessionToken(t), false, "שינוי סיסמה מבטל חיבורים קיימים");
+  assert.equal(safeNext("/dashboard/biz_1?x=1"), "/dashboard/biz_1?x=1");
+  assert.equal(safeNext("//evil.com"), "/dashboard");
+  assert.equal(safeNext("https://evil.com"), "/dashboard");
+  assert.equal(safeNext("/\\evil.com"), "/dashboard");
+  if (prev === undefined) delete process.env.ADMIN_PASSWORD;
+  else process.env.ADMIN_PASSWORD = prev;
+});

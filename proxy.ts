@@ -1,9 +1,14 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { SESSION_COOKIE, verifySessionToken } from "./lib/session";
 
 /**
- * הגנה על הדשבורד והסטודיו בסיסמה (ADMIN_PASSWORD, משתמש: admin).
- * פתוחים לעולם רק: webhooks של Meta, הקרון (מוגן בסוד משלו), דף הלקוח (מוגן בטוקן), וקבצים חתומים.
+ * הגנה על הדשבורד והסטודיו: כניסה במסך התחברות (עוגייה חתומה), או Basic Auth (משתמש admin) לסקריפטים.
+ * פתוחים לעולם: דף הבית, מסך הכניסה, webhooks של Meta, הקרון (סוד משלו), דף הלקוח (טוקן), קבצים חתומים,
+ * דפים משפטיים, ונכסים סטטיים (רקעים, לוגו, אייקונים).
  */
+const PUBLIC_EXACT = new Set(["/", "/login", "/api/auth/login", "/api/auth/logout", "/robots.txt"]);
+const PUBLIC_PREFIX = ["/backgrounds/", "/brand/", "/icon", "/apple-icon", "/opengraph-image"];
+
 export function proxy(req: NextRequest) {
   // אף פעם לא סומכים על הכותרת הזו כשהיא מגיעה מבחוץ
   const headers = new Headers(req.headers);
@@ -13,7 +18,7 @@ export function proxy(req: NextRequest) {
   const isFiles = path.startsWith("/api/files/");
   const signedFile = isFiles && req.nextUrl.searchParams.has("sig");
 
-  // CSRF: הדפדפן שולח סיסמת Basic שמורה אוטומטית, לכן בקשות משנות-מצב מתקבלות רק מאותו אתר
+  // CSRF: הדפדפן שולח עוגייה / סיסמה שמורה אוטומטית, לכן בקשות משנות-מצב מתקבלות רק מאותו אתר
   if (!["GET", "HEAD", "OPTIONS"].includes(req.method)) {
     const site = req.headers.get("sec-fetch-site"); // דפדפנים מודרניים תמיד שולחים
     const origin = req.headers.get("origin");
@@ -21,6 +26,7 @@ export function proxy(req: NextRequest) {
     if (crossSite) return new NextResponse("cross-site request blocked", { status: 403 });
   }
 
+  if (PUBLIC_EXACT.has(path) || PUBLIC_PREFIX.some((p) => path.startsWith(p))) return NextResponse.next({ request: { headers } });
   if (signedFile) return NextResponse.next({ request: { headers } }); // החתימה נבדקת ב-route
 
   if (!pass) {
@@ -28,6 +34,12 @@ export function proxy(req: NextRequest) {
     headers.set("x-admin-ok", "1");
     return NextResponse.next({ request: { headers } });
   }
+
+  const ok = () => {
+    headers.set("x-admin-ok", "1");
+    return NextResponse.next({ request: { headers } });
+  };
+  if (verifySessionToken(req.cookies.get(SESSION_COOKIE)?.value)) return ok();
 
   const auth = req.headers.get("authorization") ?? "";
   if (auth.startsWith("Basic ")) {
@@ -38,12 +50,17 @@ export function proxy(req: NextRequest) {
       /* כותרת פגומה */
     }
     const i = decoded.indexOf(":");
-    if (i > 0 && decoded.slice(0, i) === "admin" && timingSafeEq(decoded.slice(i + 1), pass)) {
-      headers.set("x-admin-ok", "1");
-      return NextResponse.next({ request: { headers } });
-    }
+    if (i > 0 && decoded.slice(0, i) === "admin" && timingSafeEq(decoded.slice(i + 1), pass)) return ok();
   }
-  return new NextResponse("נדרשת התחברות", { status: 401, headers: { "WWW-Authenticate": 'Basic realm="agent", charset="UTF-8"' } });
+
+  // דפדפן שמנווט לדף: למסך הכניסה. בקשת API: 401
+  const wantsPage = req.method === "GET" && !path.startsWith("/api/") && (req.headers.get("accept") ?? "").includes("text/html");
+  if (wantsPage) {
+    const url = new URL("/login", req.url);
+    url.searchParams.set("next", path + req.nextUrl.search);
+    return NextResponse.redirect(url);
+  }
+  return NextResponse.json({ error: "נדרשת התחברות" }, { status: 401 });
 }
 
 function safeHost(u: string) {
@@ -54,7 +71,6 @@ function safeHost(u: string) {
   }
 }
 
-/** השוואה בזמן קבוע (בלי node:crypto, שלא זמין בכל סביבות ה-proxy) */
 function timingSafeEq(a: string, b: string) {
   if (a.length !== b.length) return false;
   let diff = 0;
