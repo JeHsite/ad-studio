@@ -1,1 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 64 64"><g fill="none" stroke="#f1d39a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M56 26H26a8 8 0 1 1 8-8"/><path d="M60 38H14a9 9 0 1 0 9 9"/><path d="M48 50H30"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="4 4 56 56"><defs>
+<radialGradient id="smo" cx="40%" cy="30%" r="75%"><stop offset="0" stop-color="#4b5aa8"/><stop offset=".6" stop-color="#1e2652"/><stop offset="1" stop-color="#090c1f"/></radialGradient>
+<linearGradient id="smr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3d1"/><stop offset=".5" stop-color="#c8913a"/><stop offset="1" stop-color="#6e4814"/></linearGradient>
+<radialGradient id="smw" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#f1d39a" stop-opacity=".55"/><stop offset="1" stop-color="#f1d39a" stop-opacity="0"/></radialGradient>
+<linearGradient id="smg" gradientUnits="userSpaceOnUse" x1="10" y1="8" x2="56" y2="58"><stop offset="0" stop-color="#fff4d6"/><stop offset=".35" stop-color="#f3d496"/><stop offset=".7" stop-color="#d4a253"/><stop offset="1" stop-color="#9c6b25"/></linearGradient>
+
+<filter id="sms" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="1.6" stdDeviation="1.4" flood-color="#000" flood-opacity=".45"/></filter>
+</defs>
+<g filter="url(#sms)">
+<circle cx="32" cy="32" r="24.5" fill="url(#smr)"/>
+<circle cx="32" cy="32" r="22.4" fill="#4a300c"/>
+<circle cx="32" cy="32" r="21.8" fill="url(#smo)"/>
+<circle cx="32" cy="32" r="14" fill="url(#smw)"/>
+<g fill="#8fa0e0" opacity=".18"><path d="M40.16 28.2 Q47.54 45.22 25.16 50.79 Q37.36 43.18 40.97 32.78 A9 9 0 0 0 40.16 28.2Z"/><path d="M31.22 40.97 Q12.78 38.84 19.14 16.68 Q19.64 31.05 26.84 39.37 A9 9 0 0 0 31.22 40.97Z"/><path d="M24.63 26.84 Q35.68 11.94 51.7 28.53 Q39.01 21.77 28.2 23.84 A9 9 0 0 0 24.63 26.84Z"/></g>
+<g fill="#3a2508" opacity=".55" transform="translate(.5 1.2)"><path d="M30.62 28.67 Q49.51 28.53 37.99 48.44 Q42.39 35.14 35.19 30.34 A3.6 3.6 0 0 0 30.62 28.67Z"/><path d="M35.57 32.47 Q26.25 48.9 14.77 28.96 Q24.09 39.43 31.84 35.6 A3.6 3.6 0 0 0 35.57 32.47Z"/><path d="M29.81 34.86 Q20.24 18.57 43.25 18.59 Q29.52 21.44 28.96 30.07 A3.6 3.6 0 0 0 29.81 34.86Z"/></g>
+<g fill="url(#smg)"><path d="M30.62 28.67 Q49.51 28.53 37.99 48.44 Q42.39 35.14 35.19 30.34 A3.6 3.6 0 0 0 30.62 28.67Z"/><path d="M35.57 32.47 Q26.25 48.9 14.77 28.96 Q24.09 39.43 31.84 35.6 A3.6 3.6 0 0 0 35.57 32.47Z"/><path d="M29.81 34.86 Q20.24 18.57 43.25 18.59 Q29.52 21.44 28.96 30.07 A3.6 3.6 0 0 0 29.81 34.86Z"/></g>
+<circle cx="32" cy="32" r="2.4" fill="#0d1129"/>
+<ellipse cx="25" cy="20" rx="9" ry="4.6" transform="rotate(-28 25 20)" fill="#fff" opacity=".28"/>
+<ellipse cx="23.5" cy="18.8" rx="3.4" ry="1.6" transform="rotate(-28 23.5 18.8)" fill="#fff" opacity=".7"/>
+</g></svg>
