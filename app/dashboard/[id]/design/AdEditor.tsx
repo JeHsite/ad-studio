@@ -175,21 +175,18 @@ export function AdEditor({ businessId, fromAsset, startImage, startHeadline, sta
   }
 
   function download() {
-    if (!canvas.current) return;
-    // מורידים בלי סימוני האזורים המוסתרים
-    if (spec) drawAd(canvas.current, { ...spec, brand: brand.name, image: img, showSafeZones: false });
-    canvas.current.toBlob((blob) => {
-      if (!blob) return;
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      const safeName = (brand.name || "ad").replace(/[\\/:*?"<>|]+/g, "").trim() || "ad";
-      a.setAttribute("download", `${safeName}-${spec?.aspect.replace(":", "x") ?? "ad"}.png`);
-      a.style.display = "none";
-      document.body.appendChild(a); // בחלק מהדפדפנים קישור מנותק מתעלם משם הקובץ
-      a.click();
-      setTimeout(() => (URL.revokeObjectURL(a.href), a.remove()), 5000);
-      if (safe && spec) drawAd(canvas.current!, { ...spec, brand: brand.name, image: img, showSafeZones: true });
-    }, "image/png");
+    if (!canvas.current || !spec) return;
+    // מורידים בלי סימוני האזורים המוסתרים. הכל בתוך הלחיצה עצמה, אחרת הדפדפן מתעלם משם הקובץ
+    drawAd(canvas.current, { ...spec, brand: brand.name, image: img, showSafeZones: false });
+    const a = document.createElement("a");
+    a.href = canvas.current.toDataURL("image/png");
+    // שם באנגלית: חלק מהדפדפנים מתעלמים משם קובץ בעברית ושומרים "download" בלי סיומת
+    a.download = `saar-ad-${spec.aspect.replace(":", "x")}-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}.png`;
+    a.style.display = "none";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    if (safe) drawAd(canvas.current, { ...spec, brand: brand.name, image: img, showSafeZones: true });
   }
 
   async function publish() {
