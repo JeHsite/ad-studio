@@ -72,7 +72,25 @@ export function BusinessView({ id, agentName }: { id: string; agentName: string 
     addEventListener("hashchange", onHash);
     return () => removeEventListener("hashchange", onHash);
   }, []);
-  const load = useCallback(() => fetch(`/api/admin/businesses/${id}`).then((r) => r.json()).then(setData), [id]);
+  const [loadErr, setLoadErr] = useState<string | null>(null);
+  const [slow, setSlow] = useState(false);
+  // טעינה עמידה: שגיאה מוצגת עם "נסה שוב", לא נתקעים על "טוען..." לנצח
+  const load = useCallback(async () => {
+    try {
+      const r = await fetch(`/api/admin/businesses/${id}`, { cache: "no-store" });
+      const j = await r.json().catch(() => null);
+      if (r.status === 401) return void (location.href = `/login?next=${encodeURIComponent(location.pathname)}`);
+      if (!r.ok || !j?.business) return setLoadErr(r.status === 404 ? "הלקוח הזה לא נמצא (אולי נמחק)." : (j?.error ?? `השרת החזיר שגיאה (${r.status}).`));
+      setLoadErr(null);
+      setData(j);
+    } catch {
+      setLoadErr("אין חיבור לשרת כרגע. בודקים את האינטרנט ומנסים שוב.");
+    }
+  }, [id]);
+  useEffect(() => {
+    const t = setTimeout(() => setSlow(true), 12000);
+    return () => clearTimeout(t);
+  }, []);
   useEffect(() => {
     load();
   }, [load]);
@@ -84,7 +102,34 @@ export function BusinessView({ id, agentName }: { id: string; agentName: string 
     return () => removeEventListener("saar:messages", onMsgs);
   }, [id, load]);
 
-  if (!data) return <main className="wrap"><p className="muted">טוען...</p></main>;
+  if (!data)
+    return (
+      <main className="wrap">
+        {loadErr ? (
+          <div className="card load-fail" role="alert">
+            <h2>לא הצלחתי לטעון את הלקוח</h2>
+            <p className="muted">{loadErr}</p>
+            <div className="row" style={{ gap: 8 }}>
+              <button type="button" onClick={() => { setLoadErr(null); load(); }}>נסה שוב</button>
+              <button type="button" className="ghost" onClick={() => location.reload()}>רענון הדף</button>
+              <Link href="/dashboard" className="small">← לרשימת הלקוחות</Link>
+            </div>
+          </div>
+        ) : (
+          <div className="skel" aria-busy="true" aria-label="טוען">
+            <div className="skel-line w40" />
+            <div className="skel-line w60" />
+            <div className="skel-row">{Array.from({ length: 6 }, (_, i) => <span key={i} />)}</div>
+            <div className="skel-box" />
+            {slow && (
+              <p className="small muted">
+                זה לוקח יותר מהרגיל… <button type="button" className="ghost sm" onClick={() => location.reload()}>רענון</button>
+              </p>
+            )}
+          </div>
+        )}
+      </main>
+    );
   const b = data.business;
   const openApprovals = data.pending.filter((p) => p.status === "pending").length;
 
