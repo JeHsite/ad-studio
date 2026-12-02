@@ -35,7 +35,9 @@ function loadSrc(src: string): Promise<HTMLImageElement> {
 }
 const imgSrc = (i: AdSpec["image"]) => (i?.asset_id ? `/api/files/${i.asset_id}` : i?.url ?? null);
 
-export function AdEditor({ businessId, fromAsset, startImage, startHeadline }: { businessId: string; fromAsset?: string; startImage?: string; startHeadline?: string }) {
+export function AdEditor({ businessId, fromAsset, startImage, startHeadline, startAspect, startTemplate, startTool }: { businessId: string; fromAsset?: string; startImage?: string; startHeadline?: string; startAspect?: string; startTemplate?: string; startTool?: string }) {
+  const presetAspect = (startAspect && startAspect in ASPECTS ? startAspect : "4:5") as Aspect;
+  const presetTemplate = (TEMPLATES.some((t) => t.id === startTemplate) ? startTemplate : "gradient") as Template;
   const [spec, setSpec] = useState<AdSpec | null>(null);
   const [brand, setBrand] = useState({ name: "", color: "#7a4a24" });
   const [images, setImages] = useState<AssetInfo[]>([]);
@@ -61,15 +63,16 @@ export function AdEditor({ businessId, fromAsset, startImage, startHeadline }: {
         const existing = fromAsset ? (d.ads.find((a) => a.id === fromAsset)?.meta.editor as AdSpec | undefined) : undefined;
         setSpec(
           existing ?? {
-            aspect: "4:5",
-            template: "gradient",
+            aspect: presetAspect,
+            template: presetTemplate,
             font: "Heebo",
             color: d.brand.color,
             overlay: { headline: startHeadline ?? "", subline: "", cta: "להזמנה", badge: "" },
-            image: startImage ? { url: startImage } : d.images[0] ? { asset_id: d.images[0].id } : null,
+            image: startImage ? { url: startImage } : startTool === "catalog" ? null : d.images[0] ? { asset_id: d.images[0].id } : null,
           },
         );
       });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [businessId, fromAsset, startImage, startHeadline]);
 
   const update = useCallback((fn: (s: AdSpec) => void) => {
@@ -259,7 +262,7 @@ export function AdEditor({ businessId, fromAsset, startImage, startHeadline }: {
                 </>
               )}
               <p className="ed-sub">מהקטלוג באתר</p>
-              <input type="search" placeholder="חיפוש מוצר…" value={prodQ} onChange={(e) => setProdQ(e.target.value)} />
+              <input type="search" placeholder="חיפוש מוצר…" value={prodQ} onChange={(e) => setProdQ(e.target.value)} autoFocus={startTool === "catalog"} />
               {prods && prods.length === 0 && <p className="small muted">אין מוצרים. סורקים את האתר בטאב &quot;מוצרים&quot;.</p>}
               <div className="ed-grid">
                 {prods?.filter((p) => p.images[0]).map((p) => (

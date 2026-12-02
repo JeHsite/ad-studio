@@ -50,6 +50,18 @@ export function VideoTab({ businessId }: { businessId: string }) {
   const [d, setD] = useState<VideoData | null>(null);
   const [form, setForm] = useState({ idea: "", format: "product", aspect: "9:16", reference_url: "", voiceover: false, music: true, captions: true, ai_clips: 0 });
   const [picked, setPicked] = useState<string[]>([]);
+  // הגעה מהסטודיו עם פורמט מוכן (?vformat=before_after&vaspect=9:16): בוחרים אותו וגוללים לטופס
+  useEffect(() => {
+    const sp = new URLSearchParams(location.search);
+    const f = sp.get("vformat");
+    const a = sp.get("vaspect");
+    if (!f && !a) return;
+    setForm((x) => ({ ...x, ...(f ? { format: f } : {}), ...(a && ["9:16", "4:5", "1:1"].includes(a) ? { aspect: a } : {}) }));
+    setTimeout(() => {
+      document.getElementById("new-video")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      document.getElementById(sp.get("vref") ? "v-ref" : "v-idea")?.focus({ preventScroll: true });
+    }, 900);
+  }, []);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(() => fetch(`/api/admin/videos?business_id=${businessId}`).then((r) => r.json()).then(setD), [businessId]);

@@ -71,7 +71,8 @@ export function SaarDock() {
       if (e.key === "Escape") setOpen(false);
     };
     const onOpen = (e: Event) => {
-      const d = (e as CustomEvent<{ text?: string }>).detail;
+      const d = (e as CustomEvent<{ text?: string; businessId?: string }>).detail;
+      if (d?.businessId) setBizId(d.businessId);
       setOpen(true);
       if (d?.text) setText(d.text);
     };
