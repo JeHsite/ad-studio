@@ -535,3 +535,61 @@ table.t tbody tr:hover { background: color-mix(in srgb, var(--soft) 55%, transpa
 .login { align-content: center; gap: 26px; }
 .auth-enh { position: relative; z-index: 2; }
 .auth-enh .enh-by img { height: 52px; }
+
+/* ---------- סער צף ---------- */
+.saar-fab { position: fixed; z-index: 60; inset-inline-end: 22px; bottom: 22px; display: inline-flex; align-items: center; gap: 8px; padding: 7px 18px 7px 8px; border-radius: 999px; border: 1px solid rgba(241,211,154,.45) !important; background: linear-gradient(135deg, #222a55, #121734) !important; color: #f4f1ea; font-weight: 800; font-size: 16px; box-shadow: 0 10px 30px rgba(14,19,38,.35), 0 0 0 0 rgba(241,211,154,.5); cursor: pointer; animation: saarPulse 3.2s ease-out 1.2s 3; }
+.saar-fab:hover { transform: translateY(-2px); filter: brightness(1.08); }
+.saar-fab.on { opacity: .0; pointer-events: none; }
+@keyframes saarPulse { 0% { box-shadow: 0 10px 30px rgba(14,19,38,.35), 0 0 0 0 rgba(241,211,154,.55); } 70% { box-shadow: 0 10px 30px rgba(14,19,38,.35), 0 0 0 16px rgba(241,211,154,0); } 100% { box-shadow: 0 10px 30px rgba(14,19,38,.35), 0 0 0 0 rgba(241,211,154,0); } }
+@media (prefers-reduced-motion: reduce) { .saar-fab { animation: none; } }
+.saar-dock { position: fixed; z-index: 61; inset-inline-end: 18px; bottom: 18px; width: min(420px, calc(100vw - 24px)); height: min(680px, calc(100vh - 36px)); display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 20px; box-shadow: 0 24px 60px rgba(14,19,38,.35); overflow: hidden; animation: sdIn .18s ease-out; }
+@keyframes sdIn { from { transform: translateY(14px); opacity: 0; } to { transform: none; opacity: 1; } }
+.sd-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: linear-gradient(135deg, #222a55, #121734); color: #f4f1ea; }
+.sd-title { flex: 1; display: grid; gap: 2px; min-width: 0; }
+.sd-title b { font-size: 17px; }
+.sd-title select { background: rgba(255,255,255,.08) !important; color: #f4f1ea !important; border: 1px solid rgba(255,255,255,.18) !important; padding: 3px 8px !important; font-size: 13px; border-radius: 8px; width: auto; max-width: 100%; }
+.sd-title select option { color: #141a33; }
+.sd-link { color: #f1d39a; font-size: 13px; text-decoration: none; white-space: nowrap; }
+.sd-x { background: transparent !important; border: 0 !important; color: #f4f1ea; font-size: 16px; padding: 6px 8px; }
+.sd-msgs { flex: 1; overflow-y: auto; background: #efeae2; padding: 12px; display: flex; flex-direction: column; gap: 7px; }
+.sd-msgs .bubble { max-width: 88%; font-size: 14px; }
+.sd-msgs video { display: block; max-width: 100%; border-radius: 8px; margin-bottom: 6px; }
+.sd-quick { display: flex; gap: 6px; overflow-x: auto; padding: 8px 10px 0; scrollbar-width: none; }
+.sd-quick button { flex: 0 0 auto; font-size: 13px; padding: 5px 11px; border-radius: 999px; background: var(--gold-soft) !important; color: var(--ink) !important; border: 1px solid transparent !important; font-weight: 600; }
+.sd-compose { display: flex; gap: 6px; align-items: flex-end; padding: 10px; }
+.sd-compose textarea { flex: 1; min-height: 42px; max-height: 120px; resize: none; padding: 10px 12px; }
+.sd-compose button[type=submit] { width: 42px; height: 42px; padding: 0; border-radius: 50%; font-size: 16px; }
+.sd-attach { background: transparent !important; border: 0 !important; font-size: 20px; padding: 6px; color: var(--ink); }
+.sd-empty { flex: 1; padding: 18px; overflow-y: auto; }
+.sd-bizlist { display: grid; gap: 8px; margin-top: 10px; }
+.sd-bizlist button { display: flex; align-items: center; gap: 10px; background: var(--bg) !important; color: var(--ink) !important; border: 1px solid var(--line) !important; border-radius: 12px; padding: 10px 12px; text-align: start; font-weight: 600; }
+@media (max-width: 600px) {
+  .saar-fab { inset-inline-end: 14px; bottom: 14px; }
+  .saar-dock { inset: 0; width: 100%; height: 100%; border-radius: 0; }
+}
+
+/* ---------- קטלוג מוצרים ---------- */
+.prod-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.prod-filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+.prod-filters input[type=search] { flex: 1 1 260px; width: auto; }
+.prod-filters input[type=number] { width: 130px; }
+.prod-cats { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 8px; scrollbar-width: thin; }
+.prod-cats button { flex: 0 0 auto; font-size: 13px; padding: 5px 12px; border-radius: 999px; background: var(--bg) !important; color: var(--ink) !important; border: 1px solid var(--line) !important; font-weight: 500; }
+.prod-cats button.on { background: var(--accent) !important; color: var(--accent-ink) !important; border-color: transparent !important; }
+.prod-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
+.prod { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--bg); transition: box-shadow .15s, transform .15s; }
+.prod:hover { box-shadow: var(--shadow); transform: translateY(-1px); }
+.prod-img { position: relative; display: grid; place-items: center; aspect-ratio: 1; background: #fff; font-size: 34px; }
+.prod-img img { width: 100%; height: 100%; object-fit: cover; }
+.prod-badge { position: absolute; top: 8px; inset-inline-start: 8px; background: var(--bad); color: #fff; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+.prod-badge.out { background: #555; inset-inline-start: auto; inset-inline-end: 8px; }
+.prod-body { display: grid; gap: 2px; padding: 9px 10px 6px; flex: 1; }
+.prod-body b { font-size: 14px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.prod-price { font-weight: 700; color: var(--good); font-size: 14px; }
+.prod-price s { color: var(--muted); font-weight: 400; margin-inline-end: 4px; }
+.prod-cat { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prod-actions { display: flex; border-top: 1px solid var(--line); }
+.prod-actions button { flex: 1; background: transparent !important; color: var(--ink) !important; border: 0 !important; border-radius: 0; padding: 8px 2px; font-size: 12.5px; font-weight: 600; }
+.prod-actions button + button { border-inline-start: 1px solid var(--line) !important; }
+.prod-actions button:hover { background: var(--gold-soft) !important; }
+.bad { color: var(--bad); }

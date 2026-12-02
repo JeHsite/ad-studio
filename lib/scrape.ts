@@ -17,7 +17,7 @@ function flattenJsonLd(node: unknown, out: JsonLd[] = []): JsonLd[] {
   return out;
 }
 
-function readJsonLd($: cheerio.CheerioAPI): JsonLd[] {
+export function readJsonLd($: cheerio.CheerioAPI): JsonLd[] {
   const all: JsonLd[] = [];
   $('script[type="application/ld+json"]').each((_, el) => {
     try {
@@ -29,7 +29,7 @@ function readJsonLd($: cheerio.CheerioAPI): JsonLd[] {
   return all;
 }
 
-const isType = (o: JsonLd, t: string) =>
+export const isType = (o: JsonLd, t: string) =>
   o["@type"] === t || (Array.isArray(o["@type"]) && (o["@type"] as unknown[]).includes(t));
 
 function absolutize(src: string | undefined, base: URL): string | undefined {
@@ -85,7 +85,7 @@ function visibleText($: cheerio.CheerioAPI): string {
   return unique.join("\n").slice(0, MAX_TEXT);
 }
 
-function productFromPage($: cheerio.CheerioAPI, pageUrl: URL): Product | null {
+export function productFromPage($: cheerio.CheerioAPI, pageUrl: URL): Product | null {
   const ld = readJsonLd($).find((o) => isType(o, "Product"));
   const og = (p: string) => $(`meta[property="${p}"]`).attr("content");
   if (ld) {

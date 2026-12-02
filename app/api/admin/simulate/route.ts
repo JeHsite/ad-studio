@@ -29,3 +29,10 @@ export async function POST(req: Request) {
   await handleMessage(business, msg, "web");
   return NextResponse.json({ messages: await repo.recentMessages(businessId, 200) });
 }
+
+/** ההודעות האחרונות עם סער (לחלון הצף) */
+export async function GET(req: Request) {
+  const businessId = new URL(req.url).searchParams.get("business_id") ?? "";
+  if (!(await repo.getBusiness(businessId))) return NextResponse.json({ error: "עסק לא נמצא" }, { status: 404 });
+  return NextResponse.json({ messages: await repo.recentMessages(businessId, 80) });
+}

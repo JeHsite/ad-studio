@@ -1,5 +1,6 @@
 "use client";
 
+import { ProductsTab } from "./ProductsTab";
 import { AuditTable } from "../../_brand/AuditTable";
 import type { AuditEntry } from "@/lib/audit";
 import Link from "next/link";
@@ -21,7 +22,7 @@ interface Data {
   usd_ils: number;
 }
 
-const TABS = ["שיחה", "תיק עסק", "אישורים", "קמפיינים", "לידים", "תוכן", "וידאו", "משימות", "חיבורים", "יומן"] as const;
+const TABS = ["שיחה", "תיק עסק", "מוצרים", "אישורים", "קמפיינים", "לידים", "תוכן", "וידאו", "משימות", "חיבורים", "יומן"] as const;
 type Tab = (typeof TABS)[number];
 
 const STATUS_HE: Record<string, string> = {
@@ -62,6 +63,13 @@ export function BusinessView({ id, agentName }: { id: string; agentName: string 
   useEffect(() => {
     load();
   }, [load]);
+  useEffect(() => {
+    const onMsgs = (e: Event) => {
+      if ((e as CustomEvent<{ businessId: string }>).detail?.businessId === id) load();
+    };
+    addEventListener("saar:messages", onMsgs);
+    return () => removeEventListener("saar:messages", onMsgs);
+  }, [id, load]);
 
   if (!data) return <main className="wrap"><p className="muted">טוען...</p></main>;
   const b = data.business;
@@ -99,6 +107,7 @@ export function BusinessView({ id, agentName }: { id: string; agentName: string 
 
       {tab === "שיחה" && <Chat data={data} agentName={agentName} onUpdate={(messages) => { setData({ ...data, messages }); load(); }} />}
       {tab === "תיק עסק" && <BusinessFile data={data} />}
+      {tab === "מוצרים" && <ProductsTab businessId={b.id} website={b.profile.links?.website} />}
       {tab === "אישורים" && (
         <div className="card">
           <h2>בקשות אישור</h2>

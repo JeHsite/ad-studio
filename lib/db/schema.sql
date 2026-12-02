@@ -255,3 +255,24 @@ insert into feature_flags (key, enabled, note) values
   ('multi_org', false, 'יצירת ארגונים נוספים'),
   ('client_portal', false, 'כניסה של בעלי העסקים לפורטל משלהם')
 on conflict (key) do nothing;
+
+-- קטלוג המוצרים של כל עסק (סריקה מלאה של האתר). search = טקסט מנורמל לחיפוש בעברית
+create table if not exists products (
+  id text primary key,
+  business_id text not null references businesses(id) on delete cascade,
+  url text not null,
+  name text not null,
+  price numeric,
+  sale_price numeric,
+  currency text,
+  description text,
+  images jsonb not null default '[]',
+  category text,
+  sku text,
+  in_stock boolean,
+  source text not null default 'sitemap',
+  search text not null default '',
+  updated_at timestamptz not null default now(),
+  unique (business_id, url)
+);
+create index if not exists products_biz_idx on products (business_id, name);

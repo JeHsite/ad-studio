@@ -1,3 +1,4 @@
+import { catalogHosts, getCatalogStatus, searchProducts, startCatalogCrawl } from "../catalog";
 import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
 import * as vrepo from "../db/video-repo";
 import { deliverVideo, editProject, videoButtons } from "../video/deliver";
@@ -79,6 +80,7 @@ export function makeTools(ctx: ToolContext) {
     const p = b().profile;
     Object.values(p.links ?? {}).forEach((u) => add(u));
     (p.products ?? []).forEach((pr) => (add(pr.url), add(pr.image)));
+    for (const h of await catalogHosts(b().id).catch(() => [])) set.add(h);
     for (const m of await repo.recentMessages(b().id, 60))
       if (m.role === "user") for (const u of m.text.match(/(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/[^\s]*)?/gi) ?? []) add(u);
     allowed = set;
@@ -175,7 +177,10 @@ export function makeTools(ctx: ToolContext) {
           website_scan_at: new Date().toISOString(),
         });
         await refresh();
+        // הקטלוג המלא נסרק ברקע (יכול לקחת כמה דקות באתר גדול)
+        const catalog = await startCatalogCrawl(b().id, s.url).catch(() => "failed");
         return untrusted(s.url, {
+          full_catalog_scan: catalog === "started" ? "התחילה סריקה מלאה של כל המוצרים ברקע. אחרי כמה דקות אפשר לחפש בהם עם search_products" : catalog,
           site: s.siteName,
           description: s.description,
           platform: s.platform,
@@ -185,6 +190,59 @@ export function makeTools(ctx: ToolContext) {
           headings: s.headings.slice(0, 12),
           text_excerpt: s.text.slice(0, 3000),
         });
+      },
+    }),
+
+    betaZodTool({
+      name: "search_products",
+      description:
+        "חיפוש בקטלוג המוצרים המלא של העסק (נסרק מהאתר). לפי מילים, טווח מחירים, קטגוריה או מבצע. מחזיר שם, מחיר, תמונה וקישור. להשתמש כשמבקשים מוצר, כשמכינים מודעה/סרטון/פוסט למוצר מסוים, או כששואלים מה יש באתר.",
+      inputSchema: z.object({
+        query: z.string().optional().describe("מילות חיפוש, למשל: טבעת כסף, חלה, נעלי ריצה"),
+        min_price: z.number().optional(),
+        max_price: z.number().optional(),
+        category: z.string().optional(),
+        on_sale: z.boolean().optional().describe("רק מוצרים במבצע"),
+        limit: z.number().int().min(1).max(30).optional(),
+      }),
+      run: async (q) => {
+        const st = await getCatalogStatus(b().id);
+        if (!st.total) {
+          return json({
+            found: 0,
+            note: st.status === "running" ? "הסריקה המלאה עוד רצה. עוד כמה דקות יהיו מוצרים." : "הקטלוג עוד לא נסרק. אפשר להפעיל scan_catalog (צריך כתובת אתר בתיק העסק).",
+          });
+        }
+        const r = await searchProducts(b().id, { ...q, limit: q.limit ?? 10 });
+        return untrusted(b().profile.links?.website ?? "catalog", {
+          total_matches: r.total,
+          catalog_size: st.total,
+          products: r.items.map((p) => ({
+            name: p.name,
+            price: p.price,
+            sale_price: p.sale_price,
+            category: p.category,
+            in_stock: p.in_stock,
+            url: p.url,
+            image: p.images[0],
+          })),
+        });
+      },
+    }),
+
+    betaZodTool({
+      name: "scan_catalog",
+      description: "סריקה מלאה של כל המוצרים באתר העסק (Shopify, WooCommerce או כל אתר עם מפת אתר). רצה ברקע כמה דקות. להפעיל כשמבקשים 'תסרוק את כל המוצרים' או כשהקטלוג ישן.",
+      inputSchema: z.object({ url: z.string().optional().describe("כתובת האתר. ריק = האתר מתיק העסק") }),
+      run: async ({ url }) => {
+        const site = url ?? b().profile.links?.website;
+        if (!site) return "אין כתובת אתר בתיק העסק. צריך לקבל אותה מבעל העסק.";
+        await assertAllowedUrl(site);
+        const r = await startCatalogCrawl(b().id, site);
+        const st = await getCatalogStatus(b().id);
+        return r === "already_running"
+          ? `הסריקה כבר רצה (התחילה ${st.started_at}). כרגע יש ${st.total} מוצרים בקטלוג.`
+          : `התחלתי לסרוק את כל המוצרים ב-${site}. זה לוקח כמה דקות; בינתיים יש ${st.total} מוצרים בקטלוג. אחר כך אפשר לחפש בהם.`;
       },
     }),
 

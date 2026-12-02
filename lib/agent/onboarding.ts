@@ -1,6 +1,7 @@
 import { sendProactive } from "../channels/outbox";
 import * as repo from "../db/repo";
 import { analyzeSite } from "../scrape";
+import { crawlCatalog } from "../catalog";
 import { AGENT_NAME } from "./name";
 
 /**
@@ -67,6 +68,8 @@ export async function welcomeNewBusiness(b: repo.Business): Promise<{ scanned: b
         website_scan_at: new Date().toISOString(),
       });
       scanned = true;
+      // הקטלוג המלא: כאן כבר רצים ברקע (after), אז מחכים לו
+      await crawlCatalog(b.id, s.url, { budgetMs: 200_000 }).catch((e) => console.error("welcome catalog failed", b.id, e));
     } catch (e) {
       console.error("welcome scan failed", b.id, e);
     }
