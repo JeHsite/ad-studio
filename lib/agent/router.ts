@@ -62,6 +62,16 @@ export async function handleMessage(business: repo.Business, msg: IncomingMessag
         await repo.addMessage(business.id, "user", `[לחיצה: ${msg.title}]`, channel);
         return handleReviewButton(business, review.verb, review.leadId, out);
       }
+      const adp = msg.buttonId.match(/^adpause:(\d+):(cmp_[\w]+)$/);
+      if (adp) {
+        await repo.addMessage(business.id, "user", `[לחיצה: ${msg.title}]`, channel);
+        const c = await repo.getCampaign(adp[2]);
+        if (!c || c.business_id !== business.id) return out.text("לא מצאתי את הקמפיין 🤔");
+        const { setAdStatus } = await import("../meta/ads");
+        await setAdStatus(adp[1], "PAUSED");
+        await repo.logActivity(business.id, "pause", { campaign: c.name, ad: adp[1], from: "optimizer" });
+        return out.text(`⏸️ המודעה נעצרה, והתקציב של "${c.name}" ילך עכשיו למודעות שעובדות. רוצה שאכין גרסה חדשה במקומה?`);
+      }
       const camp = msg.buttonId.match(/^(pause|keep):(cmp_[\w]+)$/);
       if (camp) {
         await repo.addMessage(business.id, "user", `[לחיצה: ${msg.title}]`, channel);

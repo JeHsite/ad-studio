@@ -137,6 +137,75 @@ export async function runAnomalyChecks() {
   return { alerts, alert_errors: errors.length };
 }
 
+/**
+ * אופטימיזציה יומית, לפי שיטות העבודה של כלים כמו Birch/Madgicx, עם הגנות לתקציב קטן:
+ *  - מודעה מפסידה: הוציאה לפחות פי 2 מהעלות הממוצעת לפנייה, בלי תוצאות או ביוקר פי 2, כשיש מודעה אחרת שעובדת → הצעה לעצור אותה (בכפתור)
+ *  - שחיקה: תדירות מעל 4 בשבוע → הצעה לגרסאות חדשות
+ *  - מנצח: הקמפיין מוגבל בתקציב (מוציא כמעט הכל) וזול ב-15% מהממוצע החודשי, עם 10+ תוצאות → הצעה להעלות 20% (באישור)
+ * אף פעולה לא מתבצעת בלי לחיצה של בעל העסק.
+ */
+export async function runOptimizer() {
+  const { adInsights } = await import("../meta/ads");
+  const week = new Date().toISOString().slice(0, 10).replace(/-\d\d$/, "") + "-w" + Math.floor(new Date().getUTCDate() / 7);
+  let suggestions = 0;
+  const errors = await forEachBusiness(async (b) => {
+    for (const c of await repo.listCampaigns(b.id)) {
+      if (c.status !== "active" || !c.meta_campaign_id || c.meta_campaign_id.startsWith("demo_")) continue;
+      if ((Date.now() - Date.parse(c.created_at)) / 86400000 < 3) continue; // עדיין בלמידה
+      const [w, m, y, ads] = await Promise.all([
+        campaignInsights(c.meta_campaign_id, "last_7d"),
+        campaignInsights(c.meta_campaign_id, "last_30d"),
+        campaignInsights(c.meta_campaign_id, "yesterday"),
+        adInsights(c.meta_campaign_id, "last_7d"),
+      ]);
+      const avg = w.cost_per_result;
+      // 1. מודעה מפסידה
+      if (avg && ads.length >= 2 && ads.some((a) => a.results > 0)) {
+        for (const a of ads) {
+          const enoughData = a.spend >= Math.max(avg * 2, 40);
+          const losing = a.results === 0 || (a.cost_per_result != null && a.cost_per_result > avg * 2);
+          if (!enoughData || !losing || !(await repo.claimEvent(`loser:${a.ad_id}`))) continue;
+          const why = a.results === 0 ? `הוציאה ${ils(a.spend)} בשבוע בלי אף פנייה` : `עולה ${ils(a.cost_per_result!)} לפנייה, פי ${(a.cost_per_result! / avg).toFixed(1)} מהממוצע`;
+          await sendProactive(b, `📉 בקמפיין *${c.name}* יש מודעה שלא עובדת: "${a.ad_name}" ${why}.\nהמודעות האחרות מביאות פניות ב-${ils(avg)} בממוצע. לעצור רק אותה, כדי שהתקציב ילך למה שעובד?`, {
+            kind: "alert",
+            params: [c.name, `מודעה חלשה: ${why}`],
+            buttons: [{ id: `adpause:${a.ad_id}:${c.id}`, title: "⏸️ לעצור את המודעה" }, { id: `keep:${c.id}`, title: "להשאיר" }],
+          });
+          suggestions++;
+        }
+      }
+      // 2. שחיקה
+      const tired = ads.filter((a) => a.frequency > 4);
+      if (tired.length && (await repo.claimEvent(`fatigue:${c.id}:${week}`))) {
+        await sendProactive(b, `🔁 הקהל של *${c.name}* כבר ראה את המודעות בממוצע ${Math.max(...tired.map((a) => a.frequency)).toFixed(1)} פעמים. זה הזמן לגרסאות חדשות לפני שהעלות עולה. להכין 3 גרסאות חדשות?`, {
+          kind: "alert",
+          params: [c.name, "המודעות נשחקו"],
+          quickReplies: ["כן, תכין גרסאות חדשות", "לא עכשיו"],
+        });
+        suggestions++;
+      }
+      // 3. מנצח: מוגבל בתקציב וזול מהממוצע
+      const limited = y.spend >= c.daily_budget * 0.9;
+      const cheaper = w.cost_per_result && m.cost_per_result && w.cost_per_result <= m.cost_per_result * 0.85;
+      if (limited && cheaper && w.results >= 10) {
+        const to = Math.round(c.daily_budget * 1.2);
+        const max = b.settings.max_daily_budget;
+        if ((!max || to <= max) && (await repo.claimEvent(`scale:${c.id}:${week}`))) {
+          const action = await repo.createPending(b.id, "budget_change", { campaign_id: c.id, campaign_name: c.name, from: c.daily_budget, to });
+          const { describeAction, approvalButtons } = await import("./approvals");
+          await sendProactive(
+            b,
+            `🚀 *${c.name}* עובד טוב: ${w.results} פניות בשבוע ב-${ils(w.cost_per_result!)} לפנייה (זול ב-${Math.round((1 - w.cost_per_result! / m.cost_per_result!) * 100)}% מהממוצע), והוא מנצל את כל התקציב.\nמציע להעלות ב-20%, הדרגתי כדי לא לאפס את הלמידה:\n\n${describeAction(action)}`,
+            { kind: "alert", params: [c.name, `הצעה להעלות תקציב ל-${ils(to)}`], buttons: approvalButtons(action.id, "✅ להעלות") },
+          );
+          suggestions++;
+        }
+      }
+    }
+  }, "אופטימיזציה");
+  return { optimizer_suggestions: suggestions, optimizer_errors: errors.length };
+}
+
 /** סטטוס אישור המודעות ב-Meta: מודיעים כשאושרו או נדחו (פעם אחת לכל שינוי) */
 export async function runAdReviewChecks() {
   let notices = 0;

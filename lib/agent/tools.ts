@@ -308,6 +308,74 @@ export function makeTools(ctx: ToolContext) {
 
     // ---------- קמפיינים ----------
     betaZodTool({
+      name: "create_ad_variants",
+      description:
+        "מכין 2-5 גרסאות מודעה בבת אחת, כל אחת בזווית שיווקית אחרת (למשל: מחיר/מבצע, תועלת/רגש, הוכחה חברתית/דחיפות), ושולח אותן לבעל העסק. זה הבסיס לכל קמפיין: Meta בוחרת אוטומטית את המנצחת. גרסאות צריכות להיות שונות באמת (מסר אחר), לא רק צבע.",
+      inputSchema: z.object({
+        image_asset_id: z.string().optional(),
+        image_url: z.string().optional().describe("תמונת מוצר (למשל מ-search_products)"),
+        aspect: z.enum(["9:16", "4:5", "1:1"]).default("4:5"),
+        font: z.enum(["Heebo", "Frank Ruhl Libre"]).optional(),
+        variants: z
+          .array(
+            z.object({
+              angle: z.string().describe("הזווית בקצרה: מחיר / תועלת / הוכחה / דחיפות / שאלה"),
+              headline: z.string().describe("עד 6 מילים"),
+              subline: z.string().optional(),
+              cta: z.string().optional(),
+              badge: z.string().optional(),
+              template: z.enum(["gradient", "card", "minimal"]),
+            }),
+          )
+          .min(2)
+          .max(5),
+      }),
+      run: async (input) => {
+        if (input.image_url) await assertAllowedUrl(input.image_url);
+        const made: { angle: string; asset_id: string }[] = [];
+        for (const v of input.variants) {
+          const hits = forbiddenHits(b(), v.headline, v.subline, v.badge);
+          if (hits.length) return `לא נוצר: בגרסה "${v.angle}" יש מילים אסורות: ${hits.join(", ")}`;
+        }
+        for (const v of input.variants) {
+          const { assetId } = await buildAd(b(), { ...v, aspect: input.aspect, font: input.font, image_asset_id: input.image_asset_id, image_url: input.image_url });
+          made.push({ angle: v.angle, asset_id: assetId });
+          await ctx.out.image(assetId, `גרסה ${made.length}: ${v.angle}`);
+        }
+        return json({ variants: made, sent_to_owner: true, next: "להעביר את כל המזהים ל-draft_campaign (image_asset_ids), כדי ש-Meta תבדוק אותן יחד" });
+      },
+    }),
+
+    betaZodTool({
+      name: "import_product_media",
+      description: "מייבא את התמונות של מוצר מהקטלוג (לפי קישור או חיפוש) לתיק העסק, כדי להשתמש בהן בסרטון (create_video עם asset_ids) או במודעה. מחזיר מזהי נכסים, שם ומחיר.",
+      inputSchema: z.object({
+        product_url: z.string().optional(),
+        query: z.string().optional().describe("אם אין קישור: חיפוש בקטלוג"),
+        max_images: z.number().int().min(1).max(6).optional(),
+      }),
+      run: async ({ product_url, query, max_images }) => {
+        const r = await searchProducts(b().id, { query: product_url ? undefined : query, limit: product_url ? 200 : 1 });
+        const p = product_url ? r.items.find((x) => x.url === product_url) ?? (await searchProducts(b().id, { query: product_url.split("/").filter(Boolean).pop()?.replace(/[-_]/g, " ") ?? "", limit: 1 })).items[0] : r.items[0];
+        if (!p) return "לא מצאתי את המוצר בקטלוג. אפשר לסרוק את האתר עם scan_catalog, או לבקש מבעל העסק לשלוח תמונות.";
+        const { fetchBytes } = await import("../safeFetch");
+        const { normalizeImage } = await import("../render/server");
+        const ids: string[] = [];
+        for (const url of p.images.slice(0, max_images ?? 4)) {
+          try {
+            const { data, contentType } = await fetchBytes(url);
+            const norm = await normalizeImage(data, contentType);
+            ids.push(await repo.saveAsset(b().id, "upload", norm.mime, norm.data, { caption: p.name, product_url: p.url, source_url: url }));
+          } catch {
+            /* תמונה שלא נטענה לא עוצרת */
+          }
+        }
+        if (!ids.length) return "לא הצלחתי להוריד את התמונות של המוצר.";
+        return json({ product: p.name, price: p.sale_price ?? p.price, url: p.url, asset_ids: ids });
+      },
+    }),
+
+    betaZodTool({
       name: "search_city",
       description: "מוצא מזהה עיר לטירגוט גאוגרפי ב-Meta (לשימוש ב-geo.cities של draft_campaign).",
       inputSchema: z.object({ name: z.string() }),

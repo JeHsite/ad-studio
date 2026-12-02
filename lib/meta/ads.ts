@@ -277,3 +277,42 @@ export async function adStatuses(metaCampaignId: string): Promise<{ id: string; 
     reason: a.ad_review_feedback?.global ? Object.values(a.ad_review_feedback.global).join(" · ") : undefined,
   }));
 }
+
+export interface AdStats {
+  ad_id: string;
+  ad_name: string;
+  spend: number;
+  results: number;
+  cost_per_result: number | null;
+  ctr: number;
+  frequency: number;
+}
+
+/** ביצועים לכל מודעה בקמפיין (לאופטימיזציה: מי מפסידה, מי נשחקה) */
+export async function adInsights(metaCampaignId: string, datePreset: "last_7d" | "last_3d" | "yesterday" = "last_7d"): Promise<AdStats[]> {
+  if (!metaLive() || metaCampaignId.startsWith("demo_")) return [];
+  const r = await graph<{ data: { ad_id: string; ad_name: string; spend: string; ctr: string; frequency?: string; actions?: { action_type: string; value: string }[] }[] }>(
+    `/${metaCampaignId}/insights`,
+    { params: { level: "ad", fields: "ad_id,ad_name,spend,ctr,frequency,actions", date_preset: datePreset, limit: 50 } },
+  );
+  return r.data.map((row) => {
+    const action = RESULT_ACTIONS.map((t) => row.actions?.find((a) => a.action_type === t)).find(Boolean);
+    const results = action ? Number(action.value) : 0;
+    const spend = Number(row.spend);
+    return {
+      ad_id: row.ad_id,
+      ad_name: row.ad_name,
+      spend,
+      results,
+      cost_per_result: results ? Math.round((spend / results) * 100) / 100 : null,
+      ctr: Number(row.ctr),
+      frequency: Number(row.frequency ?? 0),
+    };
+  });
+}
+
+export async function setAdStatus(adId: string, status: "ACTIVE" | "PAUSED") {
+  if (!metaLive() || adId.startsWith("demo")) return { demo: true };
+  await graph(`/${adId}`, { method: "POST", params: { status } });
+  return { demo: false };
+}
