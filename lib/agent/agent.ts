@@ -167,7 +167,7 @@ export async function runAgentTurn({ business, out, image }: TurnInput): Promise
       { type: "text", text: INSTRUCTIONS(AGENT_NAME()), cache_control: { type: "ephemeral" } },
       { type: "text", text: businessFile(business) },
     ],
-    tools: [...tools, { type: "web_search_20260209", name: "web_search", max_uses: 4, user_location: { type: "approximate", country: "IL" } }],
+    tools: [...tools, { type: "web_search_20260209", name: "web_search", max_uses: 4 }],
     messages,
   }, { signal: AbortSignal.timeout(Number(process.env.AGENT_TURN_TIMEOUT_MS || 240_000)) });
 
@@ -185,7 +185,7 @@ export async function runAgentTurn({ business, out, image }: TurnInput): Promise
   }
   if (!final) throw new Error("לא התקבלה תשובה מהמודל");
 
-  if (final.stop_reason === "refusal") return "את זה אני לא יכולה לעשות. אם זו טעות, אפשר לנסח אחרת, ואם צריך, אעביר לצוות.";
+  if (final.stop_reason === "refusal") return "את זה אני לא יכול לעשות. אם זו טעות, אפשר לנסח אחרת, ואם צריך, אעביר לצוות.";
   const text = final.content
     .filter((c): c is Anthropic.Beta.BetaTextBlock => c.type === "text")
     .map((c) => c.text)
