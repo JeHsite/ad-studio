@@ -593,3 +593,17 @@ table.t tbody tr:hover { background: color-mix(in srgb, var(--soft) 55%, transpa
 .prod-actions button + button { border-inline-start: 1px solid var(--line) !important; }
 .prod-actions button:hover { background: var(--gold-soft) !important; }
 .bad { color: var(--bad); }
+
+/* ---------- רשתות חברתיות ---------- */
+.soc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; margin-top: 12px; }
+.soc { border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: grid; gap: 8px; align-content: start; background: var(--bg); }
+.soc.on { border-color: color-mix(in srgb, var(--good) 45%, var(--line)); }
+.soc-top { display: flex; align-items: center; gap: 8px; }
+.soc-top b { flex: 1; }
+.soc-ico { font-size: 20px; width: 28px; text-align: center; }
+.soc-acc { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.soc-acc img { width: 24px; height: 24px; border-radius: 50%; }
+.soc-acc a { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.soc-link { display: flex; gap: 6px; flex-wrap: wrap; }
+a.btn { display: inline-flex; align-items: center; justify-content: center; background: var(--accent); color: var(--accent-ink); border-radius: 10px; padding: 8px 14px; text-decoration: none; font-weight: 600; }
+a.btn.sm { padding: 5px 10px; font-size: 13px; }

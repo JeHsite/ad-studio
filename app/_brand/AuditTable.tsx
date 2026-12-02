@@ -20,6 +20,8 @@ const ACTION: Record<string, string> = {
   approval_approved: "✅ אישר/ה",
   approval_rejected: "❌ ביטל/ה",
   approval_edit: "✏️ ביקש/ה שינוי",
+  social_link_created: "🔗 יצר/ה קישור חיבור לרשת",
+  social_disconnected: "🔌 ניתק/ה חשבון ברשת",
 };
 
 const FIELD: Record<string, string> = {
@@ -61,6 +63,9 @@ function details(e: AuditEntry): string {
       return d.ip && d.ip !== "unknown" ? `IP ${d.ip}` : "";
     case "password_reset":
       return d.via === "link" ? "בקישור איפוס" : "בקוד שחזור";
+    case "social_link_created":
+    case "social_disconnected":
+      return `${d.platform ?? ""}${d.username ? ` (${d.username})` : ""}`;
     case "business_created":
       return String(d.name ?? "");
     case "video_approved":

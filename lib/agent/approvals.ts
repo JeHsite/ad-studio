@@ -2,7 +2,8 @@ import { audit } from "../audit";
 import type { Outbox } from "../channels/outbox";
 import * as repo from "../db/repo";
 import { launchCampaign, setCampaignBudget, uploadAdImage, uploadAdVideo, type CampaignDraft, type CreativeMedia } from "../meta/ads";
-import { publishPost, type PostDraft } from "../meta/publish";
+import { publishPost } from "../meta/publish";
+import { PLATFORM_HE, publishSocial, socialConfigured, type SocialDraft, type SocialPlatform } from "../social";
 
 /**
  * אישורים מבוצעים בקוד, לא על ידי המודל: לחיצה על "אשר" מפעילה בדיוק את מה שהוצג בטיוטה.
@@ -53,9 +54,11 @@ export function describeAction(a: repo.PendingAction): string {
     const p = a.payload as { summary: string[] };
     return `*לוח תוכן לשבוע* (${p.summary.length} פוסטים):\n\n${p.summary.join("\n")}\n\nכל פוסט יתפרסם בבוקר היום שלו.`;
   }
-  const p = a.payload as unknown as PostDraft;
-  const where = p.platforms.map((x) => (x === "facebook" ? "פייסבוק" : "אינסטגרם")).join(" + ");
-  return `פוסט ל${where}:\n\n${p.text}`;
+  const p = a.payload as unknown as SocialDraft;
+  const where = p.platforms.map((x) => PLATFORM_HE[x] ?? x).join(" + ");
+  const media = p.video_asset_id ? "🎬 עם סרטון" : p.image_asset_id ? "🖼️ עם תמונה" : "";
+  const when = p.schedule_at ? `🗓️ מתוזמן ל-${p.schedule_at}` : "";
+  return [`📣 פוסט ל${where}`, [media, when].filter(Boolean).join(" · "), p.title ? `*כותרת:* ${p.title}` : "", "", p.text].filter((x, i) => x || i === 3).join("\n");
 }
 
 async function execute(business: repo.Business, a: repo.PendingAction): Promise<string> {
@@ -114,11 +117,40 @@ async function execute(business: repo.Business, a: repo.PendingAction): Promise<
     const n = await repo.setScheduledPostsStatus(business.id, p.post_ids, "draft", "approved");
     return `✅ ${n} פוסטים אושרו ומתוזמנים. כל אחד יתפרסם בבוקר היום שלו, ואעדכן כשהוא עולה.`;
   }
-  const p = a.payload as unknown as PostDraft;
-  const img = p.image_asset_id ? (await repo.getAsset(p.image_asset_id, business.id))?.data : undefined;
-  const r = await publishPost(meta, p, img);
-  await repo.logActivity(business.id, "post", { demo: r.demo });
-  return r.demo ? "🧪 מצב הדגמה: הפוסט אושר אבל לא פורסם, כי עוד אין חיבור לדף." : "✅ הפוסט פורסם.";
+  return publishApprovedPost(business, a.payload as unknown as SocialDraft, meta);
+}
+
+/**
+ * פרסום אחרי אישור: רשתות שמחוברות ב-Zernio יוצאות משם. פייסבוק/אינסטגרם שלא מחוברים שם, יוצאים דרך Meta (אם יש דף).
+ * מחזיר סיכום לכל רשת, כולל קישור לפוסט כשיש.
+ */
+async function publishApprovedPost(business: repo.Business, p: SocialDraft, meta: { page_id?: string; ig_user_id?: string }): Promise<string> {
+  const lines: string[] = [];
+  let demo = false;
+  let rest: SocialPlatform[] = p.platforms;
+  if (socialConfigured()) {
+    const r = await publishSocial(business, p);
+    for (const x of r.per_platform) lines.push(`${x.ok ? "✅" : "⚠️"} ${PLATFORM_HE[x.platform]}${x.url ? `: ${x.url}` : x.error ? `: ${x.error}` : ""}`);
+    rest = r.missing;
+  }
+  // מה שלא מחובר ב-Zernio: פייסבוק/אינסטגרם דרך Meta
+  const metaPlatforms = rest.filter((x): x is "facebook" | "instagram" => x === "facebook" || x === "instagram");
+  if (metaPlatforms.length && !p.video_asset_id) {
+    const img = p.image_asset_id ? (await repo.getAsset(p.image_asset_id, business.id))?.data : undefined;
+    const r = await publishPost(meta, { text: p.text, image_asset_id: p.image_asset_id, platforms: metaPlatforms }, img);
+    demo = r.demo;
+    for (const x of metaPlatforms) lines.push(r.demo ? `🧪 ${PLATFORM_HE[x]}: מצב הדגמה` : `✅ ${PLATFORM_HE[x]}`);
+    rest = rest.filter((x) => !metaPlatforms.includes(x as "facebook" | "instagram"));
+  }
+  if (!socialConfigured() && rest.length) {
+    demo = true;
+    for (const x of rest) lines.push(`🧪 ${PLATFORM_HE[x]}: מצב הדגמה (חיבור הרשתות עוד לא הופעל)`);
+    rest = [];
+  }
+  for (const x of rest) lines.push(`🔌 ${PLATFORM_HE[x]}: לא מחובר. כתבו "תחבר ${PLATFORM_HE[x]}" ואשלח קישור`);
+  await repo.logActivity(business.id, "post", { demo, platforms: p.platforms });
+  const head = p.schedule_at ? `🗓️ הפוסט מתוזמן ל-${p.schedule_at}` : demo && lines.every((l) => l.startsWith("🧪")) ? "🧪 מצב הדגמה: הפוסט אושר אבל לא יצא באמת" : "📣 הפוסט יצא:";
+  return [head, ...lines].join("\n");
 }
 
 export async function handleApproval(business: repo.Business, verb: ApprovalVerb, actionId: string, out: Outbox) {

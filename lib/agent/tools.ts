@@ -1,3 +1,4 @@
+import { connectLink, draftProblems, listAccounts, PLATFORM_HE, SOCIAL_PLATFORMS, socialConfigured } from "../social";
 import { catalogHosts, getCatalogStatus, searchProducts, startCatalogCrawl } from "../catalog";
 import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
 import * as vrepo from "../db/video-repo";
@@ -453,20 +454,56 @@ export function makeTools(ctx: ToolContext) {
     // ---------- פוסטים ----------
     betaZodTool({
       name: "draft_post",
-      description: "מכין פוסט לפייסבוק ו/או אינסטגרם ושולח לאישור. מתפרסם רק אחרי לחיצה על אישור.",
+      description:
+        "מכין פוסט / סרטון לפרסום בכל רשת חברתית (אינסטגרם, פייסבוק, טיקטוק, יוטיוב, לינקדאין, X, Threads, פינטרסט, גוגל לעסק) ושולח לאישור. מתפרסם רק אחרי לחיצה על אישור. אפשר לתזמן. טיקטוק ויוטיוב רק עם סרטון; אינסטגרם ופינטרסט עם תמונה או סרטון. לסרטון מהעורך: video_asset_id מ-list_videos.",
       inputSchema: z.object({
-        text: z.string(),
+        text: z.string().describe("הטקסט/כיתוב של הפוסט, כולל האשטגים אם רוצים"),
+        platforms: z.array(z.enum(SOCIAL_PLATFORMS)).min(1),
         image_asset_id: z.string().optional(),
-        platforms: z.array(z.enum(["facebook", "instagram"])).min(1),
+        video_asset_id: z.string().optional(),
+        title: z.string().optional().describe("כותרת ליוטיוב/פינטרסט"),
+        schedule_at: z.string().optional().describe("תזמון בשעון ישראל: YYYY-MM-DD HH:mm. ריק = מיד אחרי האישור"),
       }),
       run: async (input) => {
-        if (input.platforms.includes("instagram") && !input.image_asset_id) return "פוסט באינסטגרם חייב תמונה";
-        if (input.image_asset_id && !(await repo.getAsset(input.image_asset_id, b().id))) return "התמונה לא נמצאה בתיק העסק";
+        for (const [k, kind] of [["image_asset_id", "image/"], ["video_asset_id", "video/"]] as const) {
+          const id = input[k];
+          if (id) {
+            const a = await repo.getAsset(id, b().id);
+            if (!a) return `הקובץ ${id} לא נמצא בתיק העסק`;
+            if (!a.mime.startsWith(kind)) return `${id} הוא לא ${kind === "image/" ? "תמונה" : "סרטון"}`;
+          }
+        }
+        const problems = draftProblems(input);
+        if (problems.length) return `לא נוצר: ${problems.join("; ")}`;
         const hits = forbiddenHits(b(), input.text);
         if (hits.length) return `לא נוצר: מילים אסורות: ${hits.join(", ")}`;
+        // אילו רשתות מחוברות: מה שלא מחובר מקבל קישור חיבור במקום להיכשל אחרי האישור
+        const connected = await listAccounts(b()).catch(() => []);
+        const viaMeta = (p: string) => (p === "facebook" && !!b().meta.page_id) || (p === "instagram" && !!b().meta.ig_user_id);
+        const notConnected = socialConfigured() ? input.platforms.filter((p) => !connected.some((a) => a.platform === p) && !viaMeta(p)) : [];
         const action = await repo.createPending(b().id, "post_publish", input);
-        await ctx.out.buttons(describeAction(action), approvalButtons(action.id, "✅ פרסם"), input.image_asset_id);
-        return json({ action_id: action.id, status: "waiting_for_owner_approval" });
+        await ctx.out.buttons(describeAction(action), approvalButtons(action.id, input.schedule_at ? "✅ לתזמן" : "✅ לפרסם"), input.image_asset_id);
+        return json({
+          action_id: action.id,
+          status: "waiting_for_owner_approval",
+          ...(notConnected.length ? { not_connected: notConnected, hint: "הרשתות האלה עוד לא מחוברות. אפשר לשלוח לבעל העסק קישור חיבור עם connect_social" } : {}),
+          ...(!socialConfigured() ? { demo_mode: "אין ZERNIO_API_KEY: הפרסום יירשם במצב הדגמה (פייסבוק/אינסטגרם עדיין דרך Meta אם מחובר)" } : {}),
+        });
+      },
+    }),
+
+    betaZodTool({
+      name: "connect_social",
+      description: "יוצר קישור לחיבור חשבון של העסק ברשת חברתית (אינסטגרם, טיקטוק, יוטיוב, לינקדאין...). בעל העסק פותח את הקישור, מתחבר ברשת עצמה, ומאז אפשר לפרסם שם. גם מראה אילו רשתות כבר מחוברות.",
+      inputSchema: z.object({ platform: z.enum(SOCIAL_PLATFORMS).optional().describe("ריק = רק רשימת החשבונות המחוברים") }),
+      run: async ({ platform }) => {
+        if (!socialConfigured()) return "חיבור רשתות עוד לא הופעל בסוכנות (חסר ZERNIO_API_KEY). אפשר לפרסם בפייסבוק ובאינסטגרם דרך חיבור Meta הרגיל. כדאי להעביר לצוות.";
+        const accounts = await listAccounts(b());
+        const list = accounts.map((a) => `${PLATFORM_HE[a.platform]}: ${a.username ?? a.name ?? "מחובר"}${a.needs_reconnect ? " (צריך חיבור מחדש)" : ""}`);
+        if (!platform) return json({ connected: list.length ? list : "עוד אין חשבונות מחוברים" });
+        const base = (process.env.PUBLIC_BASE_URL || "").replace(/\/$/, "");
+        const link = await connectLink(b(), platform, base ? `${base}/connected` : undefined);
+        return json({ platform: PLATFORM_HE[platform], link, already_connected: list, note: "לשלוח לבעל העסק את הקישור; אחרי החיבור הפרסום שם זמין" });
       },
     }),
 

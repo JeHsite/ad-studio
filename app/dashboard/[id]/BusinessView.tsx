@@ -1,6 +1,7 @@
 "use client";
 
 import { ProductsTab } from "./ProductsTab";
+import { SocialCard } from "./SocialCard";
 import { AuditTable } from "../../_brand/AuditTable";
 import type { AuditEntry } from "@/lib/audit";
 import Link from "next/link";
@@ -190,6 +191,7 @@ export function BusinessView({ id, agentName }: { id: string; agentName: string 
       {tab === "חיבורים" && (
         <>
           <Onboarding business={b} onPickAsset={load} />
+          <SocialCard businessId={b.id} />
           <Connections key={JSON.stringify(b.meta)} business={b} onSaved={load} />
         </>
       )}

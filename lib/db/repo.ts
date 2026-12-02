@@ -41,6 +41,7 @@ export interface BusinessMeta {
   page_id?: string;
   ig_user_id?: string;
   dataset_id?: string;         // Pixel / Dataset לשליחת המרות (סגירות) ל-Meta
+  social_profile_id?: string;  // הפרופיל של הלקוח ב-Zernio (פרסום לכל הרשתות)
 }
 
 export type PackageName = "basic" | "premium";

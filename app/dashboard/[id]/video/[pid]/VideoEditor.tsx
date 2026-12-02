@@ -150,6 +150,14 @@ export function VideoEditor({ businessId, projectId }: { businessId: string; pro
         <button className="ghost sm" disabled={!!busy || !project.history?.length} onClick={() => action("undo")}>↶ ביטול</button>
         <button className="ghost sm" disabled={!!busy || !project.output_asset_id || outdated} onClick={() => action("send")}>שליחה לבעל העסק</button>
         <button className="ghost sm" disabled={!!busy || !project.output_asset_id || outdated} onClick={() => action("approve")}>אישור</button>
+        <button
+          className="ghost sm"
+          disabled={!!busy || !project.output_asset_id || outdated}
+          onClick={() => dispatchEvent(new CustomEvent("saar:open", { detail: { text: `תפרסם את הסרטון "${project.title}" (video_asset_id: ${project.output_asset_id}) ב` } }))}
+          title="סער מכין פוסט עם הסרטון ושולח לאישור"
+        >
+          📣 פרסום לרשתות
+        </button>
         {busy && <span className="small muted"><span className="spinner" /> {busy}</span>}
       </div>
       {msg && <div className={msg.bad ? "err" : "why small"}>{msg.text}</div>}
