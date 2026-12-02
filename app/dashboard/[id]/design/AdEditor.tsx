@@ -182,9 +182,12 @@ export function AdEditor({ businessId, fromAsset, startImage, startHeadline, sta
       if (!blob) return;
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = `${brand.name}-${spec?.aspect.replace(":", "x")}.png`;
+      const safeName = (brand.name || "ad").replace(/[\\/:*?"<>|]+/g, "").trim() || "ad";
+      a.setAttribute("download", `${safeName}-${spec?.aspect.replace(":", "x") ?? "ad"}.png`);
+      a.style.display = "none";
+      document.body.appendChild(a); // בחלק מהדפדפנים קישור מנותק מתעלם משם הקובץ
       a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      setTimeout(() => (URL.revokeObjectURL(a.href), a.remove()), 5000);
       if (safe && spec) drawAd(canvas.current!, { ...spec, brand: brand.name, image: img, showSafeZones: true });
     }, "image/png");
   }

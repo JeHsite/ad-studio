@@ -113,7 +113,13 @@ export function VideoEditor({ businessId, projectId }: { businessId: string; pro
     await flush();
     setMsg(null);
     setBusy(a === "render" ? "מרנדר… (חצי דקה עד 3 דקות עם קטעי AI)" : "רגע…");
-    const r = await fetch(`/api/admin/videos/${projectId}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: a, critic }) }).then((x) => x.json());
+    let r: { error?: string; project?: VideoProject; status?: string; message?: string; warnings?: string[]; template?: boolean };
+    try {
+      r = await getJson(`/api/admin/videos/${projectId}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: a, critic }) });
+    } catch (e) {
+      setBusy(null);
+      return setMsg({ text: e instanceof Error ? e.message : "הפעולה נכשלה", bad: true });
+    }
     setBusy(null);
     if (r.error) return setMsg({ text: r.error, bad: true });
     if (r.project) {
@@ -121,7 +127,7 @@ export function VideoEditor({ businessId, projectId }: { businessId: string; pro
       setSpec(r.project.spec);
       setFrameV((v) => v + 1);
     }
-    if (a === "render") setMsg({ text: r.status === "ready" ? `✓ ${r.message}${r.warnings?.length ? ` · ${r.warnings[0]}` : ""}` : r.message, bad: r.status === "failed" });
+    if (a === "render") setMsg({ text: r.status === "ready" ? `✓ ${r.message ?? "מוכן"}${r.warnings?.length ? ` · ${r.warnings[0]}` : ""}` : (r.message ?? "הייצוא נכשל"), bad: r.status === "failed" });
     if (a === "send") setMsg({ text: r.template ? "בעל העסק מחוץ לחלון 24 השעות: נשלחה הודעה שהסרטון מוכן" : "✓ נשלח לבעל העסק בוואטסאפ" });
     if (a === "approve") setMsg({ text: "✓ מאושר. אפשר להשתמש בו בקמפיין" });
   }

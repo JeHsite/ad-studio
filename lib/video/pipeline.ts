@@ -412,9 +412,13 @@ export async function buildVideo(
 export function qaSummary(qa?: QaReport, warnings: string[] = []): string {
   if (!qa) return "";
   const lines: string[] = [];
-  if (qa.fixed.length) lines.push(`🔧 תיקנתי לבד: ${qa.fixed.slice(0, 3).join("; ")}`);
-  if (qa.critic?.applied.length) lines.push(`✨ שיפרתי אחרי בדיקה: ${qa.critic.applied.join("; ")}`);
-  if (qa.advice.length) lines.push(`💡 המלצה: ${qa.advice[0]}`);
+  // דוח שנשמר בגרסה ישנה, או בדיקה שנכשלה באמצע: כל שדה יכול לחסור
+  const fixed = qa.fixed ?? [];
+  const applied = qa.critic?.applied ?? [];
+  const advice = qa.advice ?? [];
+  if (fixed.length) lines.push(`🔧 תיקנתי לבד: ${fixed.slice(0, 3).join("; ")}`);
+  if (applied.length) lines.push(`✨ שיפרתי אחרי בדיקה: ${applied.join("; ")}`);
+  if (advice.length) lines.push(`💡 המלצה: ${advice[0]}`);
   if (warnings.length) lines.push(`⚠️ ${warnings[0]}`);
   return lines.join("\n");
 }

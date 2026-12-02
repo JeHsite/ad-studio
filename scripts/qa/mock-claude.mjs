@@ -24,16 +24,16 @@ createServer((req, res) => {
     if (isToolResult) {
       const r = textOf(last.content);
       out = reply([{ type: "text", text: `✓ בוצע. ${r.slice(0, 120).replace(/\s+/g, " ")}` }], "end_turn");
-    } else if (/גרסאות/.test(ask)) {
-      out = tool("create_ad_variants", { aspect: "4:5", variants: [
-        { angle: "מחיר", headline: "2 ב-40 בשישי", cta: "להזמנה", template: "gradient" },
-        { angle: "תועלת", headline: "טרי מהתנור בבוקר", template: "card" },
-        { angle: "דחיפות", headline: "רק עד שישי בצהריים", template: "minimal" } ] });
     } else if (/קמפיין/.test(ask)) {
       const ids = [...new Set(all.match(/ast_[a-z0-9]+/g) ?? [])].slice(-3);
       out = ids.length
         ? tool("draft_campaign", { name: "שישי · וואטסאפ", destination: "whatsapp", daily_budget_ils: 40, age_min: 25, age_max: 60, primary_text: "מחמצת טרייה לשבת, 2 ב-40", headline: "מחמצת לשבת", cta: "WHATSAPP_MESSAGE", image_asset_ids: ids })
         : reply([{ type: "text", text: "צריך קודם מודעות. לכתוב 'תכין 3 גרסאות'." }], "end_turn");
+    } else if (/גרסאות/.test(ask)) {
+      out = tool("create_ad_variants", { aspect: "4:5", variants: [
+        { angle: "מחיר", headline: "2 ב-40 בשישי", cta: "להזמנה", template: "gradient" },
+        { angle: "תועלת", headline: "טרי מהתנור בבוקר", template: "card" },
+        { angle: "דחיפות", headline: "רק עד שישי בצהריים", template: "minimal" } ] });
     } else if (/תפרסם/.test(ask)) {
       out = tool("draft_post", { text: "סוף שבוע מתוק במאפייה 🍞", platforms: ["facebook", "linkedin"] });
     } else if (/תסרוק/.test(ask)) {

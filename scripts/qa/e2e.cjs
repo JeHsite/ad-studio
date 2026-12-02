@@ -254,7 +254,7 @@ async function shot(p, name) {
   });
   await step("סער: קמפיין עם הגרסאות + כפתור אישור", async () => {
     await chat("תעשה קמפיין מהגרסאות", null);
-    const btn = p.locator(".chat .waButtons button", { hasText: /אשר/ }).last();
+    const btn = p.locator(".chat .bubble.agent").filter({ has: p.locator(".waButtons") }).last().locator(".waButtons button", { hasText: /אשר/ }).first();
     await btn.waitFor({ timeout: 10000 });
     await btn.click();
     await p.locator(".typing").waitFor({ state: "detached", timeout: 90000 }).catch(() => {});
@@ -264,7 +264,7 @@ async function shot(p, name) {
   });
   await step("סער: פוסט לרשתות + אישור", async () => {
     await chat("תפרסם פוסט לסוף השבוע", null);
-    const btn = p.locator(".chat .waButtons button", { hasText: /לפרסם|אשר/ }).last();
+    const btn = p.locator(".chat .bubble.agent").filter({ has: p.locator(".waButtons") }).last().locator(".waButtons button", { hasText: /לפרסם|אשר/ }).first();
     await btn.waitFor({ timeout: 10000 });
     await btn.click();
     await p.locator(".typing").waitFor({ state: "detached", timeout: 90000 }).catch(() => {});
