@@ -12,6 +12,17 @@ const KIND: Record<SceneKind, string> = { clip: "סרטון", image: "תמונה
 const MOODS: Record<string, string> = { energetic: "אנרגטית", calm: "רגועה", luxury: "יוקרתית", happy: "שמחה", emotional: "מרגשת", none: "בלי מוזיקה" };
 const newId = () => `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
+type Tool = "media" | "text" | "scene" | "audio" | "style" | "saar";
+const TOOLS: { id: Tool; icon: string; label: string }[] = [
+  { id: "media", icon: "🖼️", label: "מדיה" },
+  { id: "text", icon: "🔤", label: "טקסט" },
+  { id: "scene", icon: "✂️", label: "סצנה" },
+  { id: "audio", icon: "🎵", label: "אודיו" },
+  { id: "style", icon: "🎨", label: "סגנון" },
+  { id: "saar", icon: "✨", label: "סער" },
+];
+const thumbOf = (a?: AssetInfo) => (a ? (a.mime.startsWith("video/") ? (a.meta.poster_asset_id as string | undefined) : a.id) : undefined);
+
 export function VideoEditor({ businessId, projectId }: { businessId: string; projectId: string }) {
   const [project, setProject] = useState<VideoProject | null>(null);
   const [spec, setSpec] = useState<VideoSpec | null>(null);
@@ -23,6 +34,8 @@ export function VideoEditor({ businessId, projectId }: { businessId: string; pro
   const [critic, setCritic] = useState(true);
   const [frameV, setFrameV] = useState(0);
   const [picker, setPicker] = useState(false);
+  const [tool, setTool] = useState<Tool>("text");
+  const [dropAt, setDropAt] = useState<number | null>(null);
   const drag = useRef<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clipRef = useRef<HTMLVideoElement | null>(null);
@@ -75,6 +88,14 @@ export function VideoEditor({ businessId, projectId }: { businessId: string; pro
   };
 
   const tl = useMemo(() => (spec ? timeline(spec) : null), [spec]);
+
+  // קיצורי מקלדת: חיצים בין סצנות, Delete מחיקה, Ctrl+D שכפול, Ctrl+Z ביטול, Ctrl+Enter רינדור
+  const keys = useRef<(e: KeyboardEvent) => void>(() => {});
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => keys.current(e);
+    addEventListener("keydown", h);
+    return () => removeEventListener("keydown", h);
+  }, []);
   if (!spec || !project || !tl) return <main className="wrap"><p className="muted">טוען…</p></main>;
   const scene = spec.scenes[Math.min(sel, spec.scenes.length - 1)];
   const asset = scene?.asset_id ? media.find((m) => m.id === scene.asset_id) : undefined;
@@ -125,110 +146,154 @@ export function VideoEditor({ businessId, projectId }: { businessId: string; pro
   }
 
   const clipLen = asset ? Number(asset.meta.duration ?? 0) : 0;
+  const n = spec.scenes.length;
+  const removeScene = () => {
+    if (n < 2) return;
+    update((s) => s.scenes.splice(sel, 1));
+    setSel(Math.max(0, sel - 1));
+  };
+  const duplicate = () => {
+    update((s) => s.scenes.splice(sel + 1, 0, { ...structuredClone(scene), id: newId() }));
+    setSel(sel + 1);
+  };
+  const addSceneWith = (m?: AssetInfo) => {
+    const at = Math.min(sel + 1, Math.max(0, n - (spec.scenes[n - 1]?.kind === "end" ? 1 : 0)));
+    const sc: Scene = m
+      ? { id: newId(), kind: m.mime.startsWith("video/") ? "clip" : "image", asset_id: m.id, duration: m.mime.startsWith("video/") ? Math.min(4, Number(m.meta.duration ?? 4)) : 2.5, text: "", text_style: "label", text_pos: "bottom", transition: "fade", motion: "zoom_in" }
+      : { id: newId(), kind: "title", duration: 2.2, text: "", text_style: "bold", text_pos: "center", transition: "fade" };
+    update((s) => s.scenes.splice(at, 0, sc));
+    setSel(at);
+    setTool(m ? "scene" : "text");
+  };
+  keys.current = (e: KeyboardEvent) => {
+    const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement;
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && e.key === "Enter") (e.preventDefault(), action("render"));
+    if (typing) return;
+    if (e.key === "ArrowLeft") (e.preventDefault(), setSel((i) => Math.min(n - 1, i + 1)));
+    if (e.key === "ArrowRight") (e.preventDefault(), setSel((i) => Math.max(0, i - 1)));
+    if (e.key === "Delete" || e.key === "Backspace") (e.preventDefault(), removeScene());
+    if (mod && e.key.toLowerCase() === "d") (e.preventDefault(), duplicate());
+    if (mod && e.key.toLowerCase() === "z") (e.preventDefault(), action("undo"));
+  };
+  const showRendered = !!project.output_asset_id && !outdated && project.status !== "rendering";
+  const ticks = Array.from({ length: Math.floor(tl.total) + 1 }, (_, i) => i).filter((i) => i % (tl.total > 30 ? 5 : tl.total > 12 ? 2 : 1) === 0);
+  const saar = (t: string) => dispatchEvent(new CustomEvent("saar:open", { detail: { text: t } }));
 
   return (
-    <main className="wrap veditor">
-      <header className="top">
+    <main className="studio-ed video">
+      <header className="ed-top">
+        <Link href={`/dashboard/${businessId}#create`} className="ed-back" aria-label="לכל היצירות">→</Link>
         <input
-          className="vtitle"
+          className="ed-title-input"
           aria-label="שם הסרטון"
           defaultValue={project.title}
           onBlur={(e) => e.target.value !== project.title && fetch(`/api/admin/videos/${projectId}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: e.target.value }) })}
         />
-        <span className="small muted">
-          {tl.total.toFixed(1)} שניות · {spec.scenes.length} סצנות ·{" "}
-          {saving === "saving" ? "שומר…" : saving === "dirty" ? "לא נשמר" : saving === "saved" ? "נשמר ✓" : ""}
+        <span className="ed-meta">
+          {tl.total.toFixed(1)} שנ׳ · {n} סצנות · {saving === "saving" ? "שומר…" : saving === "dirty" ? "לא נשמר" : saving === "saved" ? "נשמר ✓" : ""}
         </span>
-        <nav style={{ marginInlineStart: "auto" }} className="small">
-          <Link href={`/dashboard/${businessId}#video`}>← כל הסרטונים</Link>
-        </nav>
+        <div className="ed-sizes" role="group" aria-label="גודל">
+          {(["9:16", "4:5", "1:1"] as VideoSpec["aspect"][]).map((a) => (
+            <button key={a} type="button" className={spec.aspect === a ? "on" : ""} onClick={() => update((s) => (s.aspect = a))}>
+              <span className={`ed-ar a${a.replace(":", "x")}`} aria-hidden />
+              {a}
+            </button>
+          ))}
+        </div>
+        <div className="ed-actions">
+          <button type="button" className="ghost sm" disabled={!!busy || !project.history?.length} onClick={() => action("undo")} title="ביטול (Ctrl+Z)">↶</button>
+          <button type="button" className="ghost sm" disabled={!!busy || !showRendered} onClick={() => action("send")} title="שליחה לבעל העסק בוואטסאפ">📱 לבעל העסק</button>
+          <button type="button" className="ghost sm" disabled={!!busy || !showRendered} onClick={() => saar(`תפרסם את הסרטון "${project.title}" (video_asset_id: ${project.output_asset_id}) ב`)} title="סער מכין פוסט ושולח לאישור">📣 פרסום</button>
+          <button type="button" className="sm ed-primary" disabled={!!busy} onClick={() => action("render")} title="Ctrl+Enter">🎬 {project.output_asset_id ? (outdated ? "ייצוא מחדש" : "ייצוא שוב") : "ייצוא"}</button>
+        </div>
       </header>
 
-      <div className="row vbar">
-        <button disabled={!!busy} onClick={() => action("render")}>🎬 {project.output_asset_id ? "רינדור מחדש" : "רינדור"}</button>
-        <label className="tog small"><input type="checkbox" checked={critic} onChange={(e) => setCritic(e.target.checked)} /> בדיקת איכות ותיקון אוטומטי</label>
-        <button className="ghost sm" disabled={!!busy || !project.history?.length} onClick={() => action("undo")}>↶ ביטול</button>
-        <button className="ghost sm" disabled={!!busy || !project.output_asset_id || outdated} onClick={() => action("send")}>שליחה לבעל העסק</button>
-        <button className="ghost sm" disabled={!!busy || !project.output_asset_id || outdated} onClick={() => action("approve")}>אישור</button>
-        <button
-          className="ghost sm"
-          disabled={!!busy || !project.output_asset_id || outdated}
-          onClick={() => dispatchEvent(new CustomEvent("saar:open", { detail: { text: `תפרסם את הסרטון "${project.title}" (video_asset_id: ${project.output_asset_id}) ב` } }))}
-          title="סער מכין פוסט עם הסרטון ושולח לאישור"
-        >
-          📣 פרסום לרשתות
-        </button>
-        {busy && <span className="small muted"><span className="spinner" /> {busy}</span>}
-      </div>
-      {msg && <div className={msg.bad ? "err" : "why small"}>{msg.text}</div>}
+      <div className="ed-body">
+        <nav className="ed-rail" aria-label="כלים">
+          {TOOLS.map((t) => (
+            <button key={t.id} type="button" className={tool === t.id ? "on" : ""} onClick={() => setTool(t.id)} aria-pressed={tool === t.id}>
+              <span aria-hidden>{t.icon}</span>
+              {t.label}
+            </button>
+          ))}
+        </nav>
 
-      <div className="vgrid">
-        {/* תצוגה */}
-        <section className="vpreview">
-          <div className={`frame a${spec.aspect.replace(":", "x")}`}>
-            {project.output_asset_id && !outdated && project.status !== "rendering" ? (
-              <video key={project.output_asset_id} src={`/api/files/${project.output_asset_id}`} controls playsInline poster={project.poster_asset_id ? `/api/files/${project.poster_asset_id}` : undefined} />
-            ) : (
-              <img src={`/api/admin/videos/${projectId}/frame?scene=${sel}&v=${frameV}`} alt={`תצוגה של סצנה ${sel + 1}`} />
-            )}
-          </div>
-          <p className="small muted" style={{ textAlign: "center" }}>
-            {project.output_asset_id && !outdated ? "הסרטון המרונדר" : `תצוגה מקדימה של סצנה ${sel + 1}${outdated ? " · יש שינויים: צריך רינדור מחדש" : ""}`}
-          </p>
-          {qa && (
-            <div className="qa small">
-              <b>בדיקת איכות: {qa.critic?.score ?? qa.score}/100</b>
-              {qa.fixed?.map((f) => <div key={f}>🔧 {f}</div>)}
-              {qa.critic?.applied?.map((f) => <div key={f}>✨ {f}</div>)}
-              {qa.critic?.notes?.map((f) => <div key={f}>👁️ {f}</div>)}
-              {qa.advice?.map((f) => <div key={f}>💡 {f}</div>)}
-            </div>
-          )}
-        </section>
-
-        {/* עריכת סצנה */}
-        <section className="card vinspect">
-          {scene && (
+        <aside className="ed-panel">
+          {tool === "media" && (
             <>
-              <div className="row" style={{ justifyContent: "space-between" }}>
-                <h2 style={{ margin: 0 }}>סצנה {sel + 1}</h2>
-                <div className="row" style={{ gap: 4 }}>
-                  <button className="ghost sm" title="הזזה אחורה" onClick={() => move(sel, sel - 1)} disabled={sel === 0}>→</button>
-                  <button className="ghost sm" title="הזזה קדימה" onClick={() => move(sel, sel + 1)} disabled={sel === spec.scenes.length - 1}>←</button>
-                  <button className="ghost sm" onClick={() => update((s) => s.scenes.splice(sel + 1, 0, { ...structuredClone(scene), id: newId() }))}>שכפול</button>
-                  <button className="ghost sm" disabled={spec.scenes.length < 2} onClick={() => { update((s) => s.scenes.splice(sel, 1)); setSel(Math.max(0, sel - 1)); }}>מחיקה</button>
-                </div>
+              <h3>מדיה</h3>
+              <p className="small muted">לחיצה מחליפה את החומר בסצנה {sel + 1}. ＋ מוסיף סצנה חדשה.</p>
+              <label className="btn-file sm" style={{ justifySelf: "start" }}>
+                <input type="file" accept="video/*,image/*" hidden onChange={(e) => uploadAndUse(e.target.files)} />
+                ⬆ העלאה מהמחשב / מהטלפון
+              </label>
+              <div className="ed-grid">
+                {media.map((m) => (
+                  <div key={m.id} style={{ position: "relative" }}>
+                    <MediaThumb
+                      a={m}
+                      selected={m.id === scene?.asset_id}
+                      onClick={() => setScene({ asset_id: m.id, kind: scene?.kind === "ai" ? "ai" : m.mime.startsWith("video/") ? "clip" : "image", trim_start: undefined, trim_end: undefined, captions: undefined, ai_status: undefined, ai_request: undefined })}
+                    />
+                    <button type="button" className="ed-plus" title="כסצנה חדשה" onClick={() => addSceneWith(m)}>＋</button>
+                  </div>
+                ))}
               </div>
-              <div className="fields">
-                <label className="f">סוג
-                  <select value={scene.kind} onChange={(e) => setScene({ kind: e.target.value as SceneKind })}>
-                    {Object.entries(KIND).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-                  </select>
-                </label>
-                <label className="f">משך (שנ׳)
-                  <input type="number" step="0.1" min="0.8" max="15" value={scene.duration} disabled={scene.kind === "clip" && !!clipLen}
-                    onChange={(e) => setScene({ duration: Number(e.target.value) })} />
-                </label>
-              </div>
+            </>
+          )}
 
+          {tool === "text" && scene && (
+            <>
+              <h3>טקסט · סצנה {sel + 1}</h3>
+              <label className="f">{scene.kind === "end" ? "משפט סיום" : "טקסט על המסך"}
+                <textarea rows={3} value={scene.text ?? ""} maxLength={140} placeholder="משפט קצר וחזק" onChange={(e) => setScene({ text: e.target.value })} />
+              </label>
+              {scene.kind === "end" ? (
+                <label className="f">כפתור
+                  <input type="text" value={scene.cta ?? ""} placeholder="כתבו לנו בוואטסאפ" onChange={(e) => setScene({ cta: e.target.value })} />
+                </label>
+              ) : (
+                <>
+                  <p className="ed-sub">סגנון</p>
+                  <div className="ed-seg">
+                    {([["bold", "גדול"], ["label", "תווית"], ["subtle", "עדין"]] as const).map(([v, l]) => (
+                      <button key={v} type="button" className={(scene.text_style ?? "label") === v ? "on" : ""} onClick={() => setScene({ text_style: v })}>{l}</button>
+                    ))}
+                  </div>
+                  <p className="ed-sub">מיקום</p>
+                  <div className="ed-seg">
+                    {([["top", "למעלה"], ["center", "באמצע"], ["bottom", "למטה"]] as const).map(([v, l]) => (
+                      <button key={v} type="button" className={(scene.text_pos ?? "bottom") === v ? "on" : ""} onClick={() => setScene({ text_pos: v })}>{l}</button>
+                    ))}
+                  </div>
+                </>
+              )}
+              {spec.voiceover.enabled && (
+                <label className="f">קריינות לסצנה
+                  <input type="text" value={scene.voice ?? ""} placeholder="משפט אחד שהקריין אומר" onChange={(e) => setScene({ voice: e.target.value })} />
+                </label>
+              )}
+            </>
+          )}
+
+          {tool === "scene" && scene && (
+            <>
+              <h3>סצנה {sel + 1}</h3>
+              <div className="ed-seg">
+                {(Object.entries(KIND) as [SceneKind, string][]).map(([k, v]) => (
+                  <button key={k} type="button" className={scene.kind === k ? "on" : ""} onClick={() => setScene({ kind: k })}>{v}</button>
+                ))}
+              </div>
+              <label className="f">משך: {scene.duration.toFixed(1)} שניות
+                <input type="range" min={0.8} max={15} step={0.1} value={scene.duration} disabled={scene.kind === "clip" && !!clipLen} onChange={(e) => setScene({ duration: Number(e.target.value) })} />
+              </label>
               {(scene.kind === "clip" || scene.kind === "image" || scene.kind === "ai") && (
                 <div className="mediapick">
-                  {asset ? <MediaThumb a={asset} /> : <span className="muted small">{scene.kind === "ai" ? "קטע AI מתוך תיאור בלבד (או בחרו תמונת מוצר)" : "לא נבחר חומר"}</span>}
-                  <button className="ghost sm" onClick={() => setPicker(!picker)}>{picker ? "סגירה" : "החלפת חומר"}</button>
+                  {asset ? <MediaThumb a={asset} /> : <span className="muted small">{scene.kind === "ai" ? "קטע AI מתיאור בלבד (או בחרו תמונת מוצר)" : "לא נבחר חומר"}</span>}
+                  <button type="button" className="ghost sm" onClick={() => setTool("media")}>החלפה</button>
                 </div>
               )}
-              {picker && (
-                <div className="mediagrid sm">
-                  {media.filter((m) => scene.kind !== "image" || m.mime.startsWith("image/")).map((m) => (
-                    <MediaThumb key={m.id} a={m} selected={m.id === scene.asset_id} onClick={() => { setScene({ asset_id: m.id, kind: scene.kind === "ai" ? "ai" : m.mime.startsWith("video/") ? "clip" : "image", trim_start: undefined, trim_end: undefined, captions: undefined, ai_status: undefined, ai_request: undefined }); setPicker(false); }} />
-                  ))}
-                  <label className="media add">
-                    <input type="file" accept="video/*,image/*" hidden onChange={(e) => uploadAndUse(e.target.files)} />
-                    <span>＋ העלאה</span>
-                  </label>
-                </div>
-              )}
-
               {scene.kind === "clip" && asset && clipLen > 0 && (
                 <div className="trim">
                   <video ref={clipRef} src={`/api/files/${asset.id}#t=${scene.trim_start ?? 0}`} muted playsInline preload="metadata" />
@@ -253,110 +318,177 @@ export function VideoEditor({ businessId, projectId }: { businessId: string; pro
                   <label className="tog small"><input type="checkbox" checked={!!scene.mute} onChange={(e) => setScene({ mute: e.target.checked })} /> להשתיק את הקול המקורי</label>
                 </div>
               )}
-
+              {scene.kind === "image" && (
+                <>
+                  <p className="ed-sub">תנועה</p>
+                  <div className="ed-seg">
+                    {([["zoom_in", "זום פנימה"], ["zoom_out", "זום החוצה"], ["pan", "הזזה"], ["none", "בלי"]] as const).map(([v, l]) => (
+                      <button key={v} type="button" className={(scene.motion ?? "zoom_in") === v ? "on" : ""} onClick={() => setScene({ motion: v })}>{l}</button>
+                    ))}
+                  </div>
+                </>
+              )}
               {scene.kind === "ai" && (
                 <label className="f">תיאור התנועה (באנגלית עדיף)
                   <input type="text" dir="ltr" value={scene.ai_prompt ?? ""} placeholder="slow cinematic push-in, soft morning light" onChange={(e) => setScene({ ai_prompt: e.target.value, ai_status: undefined, ai_request: undefined })} />
                   {scene.ai_status && <span className="small muted">מצב: {scene.ai_status === "ready" ? "מוכן ✓" : scene.ai_status === "pending" ? "בהכנה…" : `נכשל: ${scene.ai_error ?? ""}`}</span>}
                 </label>
               )}
+              {scene.kind !== "end" && (
+                <>
+                  <p className="ed-sub">מעבר לסצנה הבאה</p>
+                  <div className="ed-seg">
+                    {([["cut", "חיתוך"], ["fade", "דהייה"], ["slide", "החלקה"]] as const).map(([v, l]) => (
+                      <button key={v} type="button" className={(scene.transition ?? "cut") === v ? "on" : ""} onClick={() => setScene({ transition: v })}>{l}</button>
+                    ))}
+                  </div>
+                </>
+              )}
+              <div className="row" style={{ gap: 6 }}>
+                <button type="button" className="ghost sm" onClick={duplicate}>⧉ שכפול</button>
+                <button type="button" className="ghost sm" disabled={n < 2} onClick={removeScene}>🗑 מחיקה</button>
+              </div>
+            </>
+          )}
 
-              <label className="f">{scene.kind === "end" ? "משפט סיום" : "טקסט על המסך"}
-                <textarea value={scene.text ?? ""} maxLength={140} onChange={(e) => setScene({ text: e.target.value })} />
+          {tool === "audio" && (
+            <>
+              <h3>אודיו</h3>
+              <p className="ed-sub">מוזיקה</p>
+              <div className="ed-chips">
+                {Object.entries(MOODS).map(([k, v]) => (
+                  <button key={k} type="button" className={spec.music.mood === k ? "on" : ""} onClick={() => update((s) => { s.music.mood = k as VideoSpec["music"]["mood"]; s.music.asset_id = undefined; })}>{v}</button>
+                ))}
+              </div>
+              <label className="f">עוצמת מוזיקה: {Math.round(spec.music.volume * 100)}%
+                <input type="range" min={0} max={1} step={0.05} value={spec.music.volume} onChange={(e) => update((s) => (s.music.volume = Number(e.target.value)))} />
               </label>
-              {scene.kind === "end" ? (
-                <label className="f">כפתור
-                  <input type="text" value={scene.cta ?? ""} placeholder="כתבו לנו בוואטסאפ" onChange={(e) => setScene({ cta: e.target.value })} />
-                </label>
-              ) : (
-                <div className="fields">
-                  <label className="f">מיקום
-                    <select value={scene.text_pos ?? "bottom"} onChange={(e) => setScene({ text_pos: e.target.value as Scene["text_pos"] })}>
-                      <option value="top">למעלה</option><option value="center">באמצע</option><option value="bottom">למטה</option>
-                    </select>
-                  </label>
-                  <label className="f">סגנון
-                    <select value={scene.text_style ?? "label"} onChange={(e) => setScene({ text_style: e.target.value as Scene["text_style"] })}>
-                      <option value="bold">גדול עם רקע</option><option value="label">תווית</option><option value="subtle">עדין</option>
-                    </select>
-                  </label>
-                  {scene.kind === "image" && (
-                    <label className="f">תנועה
-                      <select value={scene.motion ?? "zoom_in"} onChange={(e) => setScene({ motion: e.target.value as Scene["motion"] })}>
-                        <option value="zoom_in">זום פנימה</option><option value="zoom_out">זום החוצה</option><option value="pan">תנועה לצד</option><option value="none">בלי</option>
-                      </select>
-                    </label>
-                  )}
-                  <label className="f">מעבר לבאה
-                    <select value={scene.transition ?? "cut"} onChange={(e) => setScene({ transition: e.target.value as Scene["transition"] })}>
-                      <option value="cut">חיתוך</option><option value="fade">דהייה</option><option value="slide">החלקה</option>
-                    </select>
-                  </label>
+              <p className="ed-sub">קריינות בעברית</p>
+              <label className="tog small"><input type="checkbox" checked={spec.voiceover.enabled} onChange={(e) => update((s) => (s.voiceover.enabled = e.target.checked))} /> להוסיף קריינות</label>
+              {spec.voiceover.enabled && (
+                <div className="ed-seg">
+                  {([["female", "קול נשי"], ["male", "קול גברי"]] as const).map(([v, l]) => (
+                    <button key={v} type="button" className={spec.voiceover.voice === v ? "on" : ""} onClick={() => update((s) => { s.voiceover.voice = v; s.scenes.forEach((x) => (x.voice_asset_id = undefined)); })}>{l}</button>
+                  ))}
                 </div>
               )}
-              {spec.voiceover.enabled && (
-                <label className="f">קריינות לסצנה
-                  <input type="text" value={scene.voice ?? ""} placeholder="משפט אחד שהקריינית אומרת" onChange={(e) => setScene({ voice: e.target.value })} />
-                </label>
+              {spec.voiceover.enabled && <p className="small muted">את המשפט של כל סצנה כותבים בכלי &quot;טקסט&quot;.</p>}
+            </>
+          )}
+
+          {tool === "style" && (
+            <>
+              <h3>סגנון</h3>
+              <p className="ed-sub">גופן</p>
+              <div className="ed-chips">
+                {(["Heebo", "Frank Ruhl Libre"] as const).map((f) => (
+                  <button key={f} type="button" className={spec.font === f ? "on" : ""} style={{ fontFamily: f }} onClick={() => update((s) => (s.font = f))}>{f === "Heebo" ? "מודרני" : "קלאסי"}</button>
+                ))}
+              </div>
+              <label className="tog small"><input type="checkbox" checked={spec.captions} onChange={(e) => update((s) => (s.captions = e.target.checked))} /> כתוביות אוטומטיות</label>
+              <label className="tog small"><input type="checkbox" checked={spec.logo} onChange={(e) => update((s) => (s.logo = e.target.checked))} /> הלוגו של העסק בפינה</label>
+              <label className="tog small"><input type="checkbox" checked={critic} onChange={(e) => setCritic(e.target.checked)} /> בדיקת איכות ותיקון אוטומטי בייצוא</label>
+              {qa && (
+                <div className="ed-qa">
+                  <b>בדיקת איכות: {qa.critic?.score ?? qa.score}/100</b>
+                  {qa.fixed?.map((f) => <div key={f}>🔧 {f}</div>)}
+                  {qa.critic?.applied?.map((f) => <div key={f}>✨ {f}</div>)}
+                  {qa.critic?.notes?.map((f) => <div key={f}>👁️ {f}</div>)}
+                  {qa.advice?.map((f) => <div key={f}>💡 {f}</div>)}
+                </div>
               )}
             </>
           )}
 
-          <h3>כל הסרטון</h3>
-          <div className="fields">
-            <label className="f">גודל
-              <select value={spec.aspect} onChange={(e) => update((s) => (s.aspect = e.target.value as VideoSpec["aspect"]))}>
-                <option value="9:16">9:16 רילס</option><option value="4:5">4:5 פיד</option><option value="1:1">1:1</option>
-              </select>
-            </label>
-            <label className="f">מוזיקה
-              <select value={spec.music.mood} onChange={(e) => update((s) => { s.music.mood = e.target.value as VideoSpec["music"]["mood"]; s.music.asset_id = undefined; })}>
-                {Object.entries(MOODS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-              </select>
-            </label>
-            <label className="f">עוצמה
-              <input type="range" min={0} max={1} step={0.05} value={spec.music.volume} onChange={(e) => update((s) => (s.music.volume = Number(e.target.value)))} />
-            </label>
-            <label className="f">גופן
-              <select value={spec.font} onChange={(e) => update((s) => (s.font = e.target.value as VideoSpec["font"]))}>
-                <option value="Heebo">Heebo (מודרני)</option><option value="Frank Ruhl Libre">פרנק רוהל (קלאסי)</option>
-              </select>
-            </label>
-          </div>
-          <div className="row" style={{ gap: 14 }}>
-            <label className="tog small"><input type="checkbox" checked={spec.voiceover.enabled} onChange={(e) => update((s) => (s.voiceover.enabled = e.target.checked))} /> קריינות</label>
-            {spec.voiceover.enabled && (
-              <select value={spec.voiceover.voice} style={{ width: "auto" }} onChange={(e) => update((s) => { s.voiceover.voice = e.target.value as "female" | "male"; s.scenes.forEach((x) => (x.voice_asset_id = undefined)); })}>
-                <option value="female">קול נשי</option><option value="male">קול גברי</option>
-              </select>
+          {tool === "saar" && (
+            <>
+              <h3>✨ סער</h3>
+              <button type="button" className="sm" onClick={() => dispatchEvent(new CustomEvent("saar:open", { detail: {} }))}>💬 לפתוח שיחה עם סער</button>
+              <p className="small muted">אפשר לבקש מסער שינויים במילים. לחיצה פותחת אותו עם הבקשה מוכנה.</p>
+              <div className="ed-saar">
+                {["תקצר את הסרטון ל-15 שניות", "תפתח עם המוצר כדי לעצור את הגלילה", "תחליף למוזיקה רגועה יותר", "תכין גרסה עם פתיח אחר לבדיקה (A/B)"].map((t) => (
+                  <button key={t} type="button" onClick={() => saar(`בסרטון "${project.title}": ${t}`)}>{t}</button>
+                ))}
+              </div>
+              <p className="ed-kbd">
+                קיצורים: <kbd>←</kbd>/<kbd>→</kbd> מעבר בין סצנות · <kbd>Delete</kbd> מחיקה · <kbd>Ctrl</kbd>+<kbd>D</kbd> שכפול · <kbd>Ctrl</kbd>+<kbd>Z</kbd> ביטול · <kbd>Ctrl</kbd>+<kbd>Enter</kbd> ייצוא · <kbd>Ctrl</kbd>+<kbd>K</kbd> סער
+              </p>
+            </>
+          )}
+        </aside>
+
+        <section className="ed-stage" aria-label="תצוגה">
+          <div className="ed-canvas">
+            {showRendered ? (
+              <video key={project.output_asset_id} src={`/api/files/${project.output_asset_id}`} controls playsInline poster={project.poster_asset_id ? `/api/files/${project.poster_asset_id}` : undefined} />
+            ) : (
+              <img src={`/api/admin/videos/${projectId}/frame?scene=${sel}&v=${frameV}`} alt={`תצוגה של סצנה ${sel + 1}`} />
             )}
-            <label className="tog small"><input type="checkbox" checked={spec.captions} onChange={(e) => update((s) => (s.captions = e.target.checked))} /> כתוביות</label>
-            <label className="tog small"><input type="checkbox" checked={spec.logo} onChange={(e) => update((s) => (s.logo = e.target.checked))} /> לוגו</label>
+          </div>
+          <div className="ed-status">
+            {busy ? <><span className="spinner" /> {busy}</> : msg ? <span className={msg.bad ? "bad" : ""}>{msg.text}</span> : (
+              <span className="muted">{showRendered ? "הסרטון המוכן" : `תצוגה של סצנה ${sel + 1}${outdated ? " · יש שינויים: לייצא מחדש" : ""}`}</span>
+            )}
           </div>
         </section>
       </div>
 
-      {/* ציר זמן: גוררים לשינוי סדר */}
-      <section className="timeline" aria-label="ציר זמן">
-        {tl.placed.map((p, i) => (
-          <button
-            key={p.scene.id}
-            type="button"
-            draggable
-            className={`tl ${i === sel ? "sel" : ""} k-${p.scene.kind}`}
-            style={{ flexGrow: p.scene.duration }}
-            onClick={() => setSel(i)}
-            onDragStart={() => (drag.current = i)}
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={() => drag.current !== null && move(drag.current, i)}
-          >
-            <span className="n">{i + 1}</span>
-            <span className="k">{KIND[p.scene.kind]} · {p.scene.duration.toFixed(1)}״</span>
-            <span className="tx">{p.scene.kind === "end" ? p.scene.cta : p.scene.text || "—"}</span>
+      {/* ציר זמן: תמונות ממוזערות, רוחב לפי משך, גוררים לשינוי סדר */}
+      <section className="ed-timeline" aria-label="ציר זמן">
+        <div className="ed-tl-head">
+          <b>ציר זמן</b>
+          <span>סצנה {sel + 1} מתוך {n}</span>
+          <button type="button" onClick={duplicate} title="Ctrl+D">⧉ שכפול</button>
+          <button type="button" onClick={removeScene} disabled={n < 2} title="Delete">🗑 מחיקה</button>
+          <button type="button" className="mv" onClick={() => move(sel, sel - 1)} disabled={sel === 0}>→ קודם</button>
+          <button type="button" className="mv" onClick={() => move(sel, sel + 1)} disabled={sel === n - 1}>אחר כך ←</button>
+        </div>
+        <div className="ed-ruler" aria-hidden>
+          {ticks.map((t) => (
+            <span key={t} style={{ insetInlineStart: `${(t / Math.max(tl.total, 1)) * 100}%` }}>{t}״</span>
+          ))}
+        </div>
+        <div className="ed-track">
+          {tl.placed.map((p, i) => {
+            const a = p.scene.asset_id ? media.find((m) => m.id === p.scene.asset_id) : undefined;
+            const th = thumbOf(a);
+            return (
+              <button
+                key={p.scene.id}
+                type="button"
+                draggable
+                className={`ed-clip k-${p.scene.kind}${i === sel ? " sel" : ""}${dropAt === i ? " drop" : ""}`}
+                style={{ flexGrow: p.scene.duration, minWidth: `${Math.max(70, p.scene.duration * 34)}px` }}
+                onClick={() => setSel(i)}
+                onDoubleClick={() => (setSel(i), setTool("text"))}
+                onDragStart={() => (drag.current = i)}
+                onDragOver={(e) => (e.preventDefault(), setDropAt(i))}
+                onDragLeave={() => setDropAt(null)}
+                onDrop={() => {
+                  setDropAt(null);
+                  if (drag.current !== null) move(drag.current, i);
+                }}
+                aria-label={`סצנה ${i + 1}: ${KIND[p.scene.kind]}`}
+              >
+                {th && <span className="th">{Array.from({ length: Math.max(1, Math.round(p.scene.duration / 1.5)) }, (_, k) => <img key={k} src={`/api/files/${th}`} alt="" loading="lazy" />)}</span>}
+                <span className="num">{i + 1}</span>
+                <span className="dur">{p.scene.duration.toFixed(1)}״</span>
+                <span className="lbl">{p.scene.kind === "end" ? p.scene.cta || "סיום" : p.scene.text || KIND[p.scene.kind]}</span>
+              </button>
+            );
+          })}
+          <button type="button" className="ed-add" onClick={() => addSceneWith()}>＋ סצנה</button>
+        </div>
+      </section>
+
+      <nav className="ed-tabbar" aria-label="כלים">
+        {TOOLS.map((t) => (
+          <button key={t.id} type="button" className={tool === t.id ? "on" : ""} onClick={() => setTool(t.id)}>
+            <span aria-hidden>{t.icon}</span>
+            {t.label}
           </button>
         ))}
-        <button type="button" className="tl add" onClick={() => { update((s) => s.scenes.splice(Math.max(0, s.scenes.length - 1), 0, { id: newId(), kind: "title", duration: 2.2, text: "", text_style: "bold", text_pos: "center", transition: "fade" })); setSel(Math.max(0, spec.scenes.length - 1)); }}>＋ סצנה</button>
-      </section>
+      </nav>
     </main>
   );
 }

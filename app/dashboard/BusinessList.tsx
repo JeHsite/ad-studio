@@ -16,6 +16,7 @@ export function BusinessList({ agentName, status }: { agentName: string; status:
   const [usage, setUsage] = useState<Record<string, number>>({});
   const [attention, setAttention] = useState<{ business_id: string; business: string; kind: string; text: string; at: string }[]>([]);
   const [form, setForm] = useState({ name: "", phone: "", website: "" });
+  const [q, setQ] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   const load = () =>
@@ -115,7 +116,10 @@ export function BusinessList({ agentName, status }: { agentName: string; status:
       </div>
 
       <div className="card">
-        <h2>לקוחות</h2>
+        <div className="row" style={{ justifyContent: "space-between", marginBottom: 8 }}>
+          <h2 style={{ margin: 0 }}>לקוחות</h2>
+          {(list?.length ?? 0) > 4 && <input type="search" placeholder="חיפוש לקוח…" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 220 }} aria-label="חיפוש לקוח" />}
+        </div>
         {!list ? (
           <p className="muted">טוען...</p>
         ) : list.length === 0 ? (
@@ -133,8 +137,8 @@ export function BusinessList({ agentName, status }: { agentName: string; status:
               </tr>
             </thead>
             <tbody>
-              {list.map((b) => (
-                <tr key={b.id}>
+              {list.filter((b) => !q.trim() || b.name.includes(q.trim()) || b.owner_phones.join(" ").includes(q.replace(/\D/g, "") || "~")).map((b) => (
+                <tr key={b.id} className="rowlink" onClick={(e) => { if (!(e.target as HTMLElement).closest("a,button")) window.location.href = `/dashboard/${b.id}`; }}>
                   <td>
                     <Link href={`/dashboard/${b.id}`} className="bizcell">
                       <span className="avatar" style={{ background: b.profile.brand_color ?? "#2a2f5c" }} aria-hidden>{b.name.trim().charAt(0)}</span>

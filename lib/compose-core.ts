@@ -68,7 +68,10 @@ export function roundRect(ctx: Ctx, x: number, y: number, w: number, h: number, 
 
 /** צבע טקסט קריא מעל צבע נתון */
 export function onColor(hex: string): string {
-  const m = hex.replace("#", "").match(/.{2}/g);
+  let h = hex.replace("#", "").trim();
+  // #fff → #ffffff (בלי זה הלבן נקרא כצבע כהה, והטקסט על כפתור לבן יצא לבן)
+  if (/^[0-9a-f]{3}$/i.test(h)) h = h.replace(/./g, (c) => c + c);
+  const m = /^[0-9a-f]{6}/i.test(h) ? h.slice(0, 6).match(/.{2}/g) : null;
   if (!m) return "#fff";
   const [r, g, b] = m.map((x) => parseInt(x, 16) / 255);
   const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;

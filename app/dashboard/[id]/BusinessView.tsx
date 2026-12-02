@@ -1,12 +1,12 @@
 "use client";
 
 import { ProductsTab } from "./ProductsTab";
+import { CreateTab } from "./CreateTab";
 import { SocialCard } from "./SocialCard";
 import { AuditTable } from "../../_brand/AuditTable";
 import type { AuditEntry } from "@/lib/audit";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { VideoTab } from "./VideoTab";
 import type { AssetInfo, Business, Campaign, ChatMessage, Lead, PendingAction, ScheduledPost, Task } from "@/lib/db/repo";
 
 interface Data {
@@ -23,7 +23,7 @@ interface Data {
   usd_ils: number;
 }
 
-const TABS = ["שיחה", "תיק עסק", "מוצרים", "אישורים", "קמפיינים", "לידים", "תוכן", "וידאו", "משימות", "חיבורים", "יומן"] as const;
+const TABS = ["שיחה", "יצירה", "מוצרים", "לידים", "קמפיינים", "אישורים", "תוכן", "תיק עסק", "חיבורים", "משימות", "יומן"] as const;
 type Tab = (typeof TABS)[number];
 
 const STATUS_HE: Record<string, string> = {
@@ -57,9 +57,21 @@ function waText(text: string): React.ReactNode[] {
 
 const fmt = (iso: string) => new Date(iso).toLocaleString("he-IL", { dateStyle: "short", timeStyle: "short" });
 
+const HASH_TABS: Record<string, Tab> = { video: "יצירה", create: "יצירה", products: "מוצרים", connections: "חיבורים", leads: "לידים", campaigns: "קמפיינים", approvals: "אישורים", log: "יומן", chat: "שיחה" };
+const tabFromHash = (h: string): Tab | null => HASH_TABS[h.replace(/^#/, "")] ?? null;
+
 export function BusinessView({ id, agentName }: { id: string; agentName: string }) {
   const [data, setData] = useState<Data | null>(null);
-  const [tab, setTab] = useState<Tab>(() => (typeof window !== "undefined" && window.location.hash === "#video" ? "וידאו" : "שיחה"));
+  const [tab, setTab] = useState<Tab>(() => (typeof window !== "undefined" ? tabFromHash(window.location.hash) ?? "שיחה" : "שיחה"));
+  // קישורים כמו #products או #create מחליפים טאב גם בלי טעינה מחדש
+  useEffect(() => {
+    const onHash = () => {
+      const t = tabFromHash(location.hash);
+      if (t) setTab(t);
+    };
+    addEventListener("hashchange", onHash);
+    return () => removeEventListener("hashchange", onHash);
+  }, []);
   const load = useCallback(() => fetch(`/api/admin/businesses/${id}`).then((r) => r.json()).then(setData), [id]);
   useEffect(() => {
     load();
@@ -94,6 +106,14 @@ export function BusinessView({ id, agentName }: { id: string; agentName: string 
             </div>
           </div>
         </div>
+      </div>
+
+      <div className="quick-actions" role="group" aria-label="פעולות מהירות">
+        <Link href={`/dashboard/${b.id}/design`} className="qa-btn">🎨 מודעה</Link>
+        <button type="button" className="qa-btn" onClick={() => { setTab("יצירה"); setTimeout(() => document.getElementById("new-video")?.scrollIntoView({ behavior: "smooth" }), 80); }}>🎬 סרטון</button>
+        <button type="button" className="qa-btn" onClick={() => dispatchEvent(new CustomEvent("saar:open", { detail: { text: "תפרסם פוסט ב" } }))}>📣 פוסט לרשתות</button>
+        <button type="button" className="qa-btn" onClick={() => setTab("מוצרים")}>🔎 מוצרים</button>
+        <button type="button" className="qa-btn saar" onClick={() => dispatchEvent(new CustomEvent("saar:open", { detail: {} }))}>✨ לדבר עם סער</button>
       </div>
 
       <div className="tabs" role="tablist">
@@ -151,7 +171,7 @@ export function BusinessView({ id, agentName }: { id: string; agentName: string 
         </div>
       )}
       {tab === "לידים" && <Leads data={data} onChange={load} />}
-      {tab === "וידאו" && <VideoTab businessId={b.id} />}
+      {tab === "יצירה" && <CreateTab businessId={b.id} />}
       {tab === "תוכן" && (
         <div className="card">
           <h2>לוח תוכן</h2>

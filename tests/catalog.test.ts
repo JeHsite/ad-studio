@@ -42,3 +42,11 @@ test("חיפוש בקטלוג: כל המילים, מחיר, קטגוריה ומ�
   assert.equal((await searchProducts(b.id, { category: "שרשראות" })).total, 1);
   assert.deepEqual((await productCategories(b.id))[0], "טבעות");
 });
+
+test("צבע טקסט על כפתור: לבן מקבל טקסט כהה גם בכתיב מקוצר", async () => {
+  const { onColor } = await import("../lib/compose-core");
+  assert.equal(onColor("#fff"), "#111");
+  assert.equal(onColor("#ffffff"), "#111");
+  assert.equal(onColor("#7a4a24"), "#fff");
+  assert.equal(onColor("#f4f1ea"), "#111");
+});
