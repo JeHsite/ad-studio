@@ -89,6 +89,21 @@ async function main() {
   await say("assistant", "יום ראשון של הקמפיין: 1,840 אנשים ראו את המודעה, 6 פניות בוואטסאפ, עלות לפנייה 5 ₪. שתיים כבר הזמינו לשישי 🙌\nטיפ: הקרואסונים מקבלים הכי הרבה תגובות באינסטגרם. רוצה שאכין גם להם מודעה?");
   await repo.touchInbound(b.id);
 
+  // ----- קטלוג מוצרים (כאילו נסרק מהאתר) -----
+  const { normalizeSearch } = await import("../lib/catalog");
+  const catalog: [string, number, number | null, string][] = [
+    ["כיכר מחמצת כפרית", 24, null, "לחמים"], ["באגט צרפתי", 14, null, "לחמים"], ["לחם מלא עם גרעינים", 26, 22, "לחמים"],
+    ["קרואסון חמאה", 12, null, "מאפי בוקר"], ["מגש מאפים מעורב", 89, 79, "מאפי בוקר"], ["עוגת שוקולד", 140, null, "עוגות"],
+    ["לחמניות כוסמין (6)", 28, null, "לחמים"], ["מארז שישי משפחתי", 120, 99, "מארזים"],
+  ];
+  for (const [i, [name, price, sale, cat]] of catalog.entries()) {
+    await db.query(
+      "insert into products (id, business_id, url, name, price, sale_price, images, category, source, search) values ($1,$2,$3,$4,$5,$6,$7,$8,'sitemap',$9)",
+      [`prd_demo${i}`, b.id, `https://hasade-bakery.example/product/${i}`, name, price, sale, JSON.stringify([`/api/files/${photos[i % photos.length]}`]), cat, normalizeSearch(`${name} ${cat}`)],
+    );
+  }
+  await db.query("insert into app_meta (key, value) values ($1, $2) on conflict (key) do update set value = excluded.value", [`catalog:${b.id}`, JSON.stringify({ status: "done", method: "shopify", count: catalog.length, finished_at: ago(2) })]);
+
   // ----- קמפיינים -----
   const c1 = await repo.saveCampaign({ business_id: b.id, meta_campaign_id: "120211000000001", meta_adset_id: null, name: "מחמצת לשבת · שישי", objective: "פניות בוואטסאפ", status: "active", daily_budget: 30, data: {} });
   await repo.saveCampaign({ business_id: b.id, meta_campaign_id: "120211000000002", meta_adset_id: null, name: "עוגות בהזמנה · ימי הולדת", objective: "טופס לידים", status: "active", daily_budget: 45, data: {} });

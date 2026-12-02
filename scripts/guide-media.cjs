@@ -131,21 +131,37 @@ async function main() {
   await tab("אישורים"); await shot("approvals");
   await tab("קמפיינים"); await shot("campaigns");
   await tab("לידים"); await shot("leads");
-  await tab("וידאו"); await settle(p, 900);
+  await tab("יצירה"); await settle(p, 900);
+  await shot("create");
+  await p.locator("#new-video").scrollIntoViewIfNeeded(); await p.evaluate(() => scrollBy(0, -70));
   await p.fill("#v-idea", "סרטון קצר לרילס שמביא הזמנות לשישי: הכיכרות, הקרואסונים, והמבצע 2 ב-40");
   await p.locator(".mediagrid .media").nth(1).click(); await p.locator(".mediagrid .media").nth(4).click();
   await wait(400); await shot("video-tab");
   await tab("תוכן"); await shot("content");
+  await tab("מוצרים"); await settle(p, 900); await shot("products");
   await tab("חיבורים");
   await settle(p, 900);
   await shot("onboarding", { el: p.locator(".card").first() });
   await p.locator(".card", { hasText: "חשבון מודעות" }).first().scrollIntoViewIfNeeded();
   await wait(300);
   await shot("connections");
+  const soc = p.locator(".card", { hasText: "רשתות חברתיות" }).first();
+  if (await soc.count()) { await soc.scrollIntoViewIfNeeded(); await shot("social", { el: soc }); }
+  await p.locator(".saar-fab").click(); await settle(p, 900);
+  await shot("dock");
+  await p.keyboard.press("Escape");
 
   await p.goto(`${B}/video/${vid.id}`);
   await settle(p, 1500);
   await shot("video-editor");
+
+  await p.goto(`${B}/design`);
+  await settle(p, 1500);
+  await p.locator(".ed-rail button", { hasText: "טקסט" }).click();
+  await p.fill(".ed-panel textarea", "מחמצת טרייה לשבת");
+  await p.fill(".ed-panel input >> nth=2", "2 ב-40 ₪");
+  await wait(700);
+  await shot("ad-editor");
 
   await p.goto(BASE + "/studio");
   await settle(p, 1000);
@@ -211,7 +227,7 @@ async function main() {
     await wait(600);
     await clickOn(v, v.locator("a.bizcell", { hasText: "מאפיית השדה" }), { after: 1400 });
     await settle(v, 700);
-    for (const t of ["תיק עסק", "אישורים", "קמפיינים", "לידים", "וידאו", "תוכן"]) {
+    for (const t of ["יצירה", "מוצרים", "לידים", "קמפיינים", "אישורים", "תיק עסק"]) {
       await clickOn(v, v.locator(".tabs button", { hasText: t }).first(), { after: 1500 });
     }
     await clickOn(v, v.locator(".tabs button", { hasText: "שיחה" }).first(), { after: 1600 });
@@ -233,18 +249,19 @@ async function main() {
     await wait(500);
     await clickOn(v, v.locator("a.vcard", { hasText: "שישי" }).first(), { after: 1600 });
     await settle(v, 800);
-    const vid = v.locator(".vpreview video");
+    const vid = v.locator(".ed-canvas video");
     if (await vid.count()) {
       await hover(v, vid);
       await vid.evaluate((el) => { el.muted = true; return el.play(); }).catch(() => {});
       await wait(4200);
       await vid.evaluate((el) => el.pause()).catch(() => {});
     }
-    const scenes = v.locator("button.tl:not(.add)");
+    const scenes = v.locator("button.ed-clip");
     if (await scenes.count() > 2) {
       await clickOn(v, scenes.nth(1), { after: 1100 });
       await clickOn(v, scenes.nth(2), { after: 1100 });
-      const ta = v.locator(".vinspect textarea").first();
+      await clickOn(v, v.locator(".ed-rail button", { hasText: "טקסט" }), { after: 600 });
+      const ta = v.locator(".ed-panel textarea").first();
       if (await ta.count()) {
         await clickOn(v, ta, { after: 200 });
         await ta.press("Control+a");
