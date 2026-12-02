@@ -1,0 +1,639 @@
+/**
+ * בדיקת קצה-לקצה של כל האפליקציה: כל דף, טאב, כפתור וזרימה, במחשב ובטלפון.
+ * תופסת: שגיאות JS, שגיאות קונסול, תשובות 4xx/5xx לא צפויות, דפים שנתקעים על "טוען", תמונות שבורות, גלילה לצד.
+ *   node scripts/qa/e2e.cjs http://localhost:3100 <תיקיית-פלט>
+ * דרישות: שרת שרץ עם נתוני ההדגמה (scripts/guide-seed.ts), ADMIN_PASSWORD=qa-setup-code, מודל מדומה (scripts/qa/mock-claude.mjs).
+ */
+const { chromium } = require("playwright");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const B = process.argv[2] || "http://localhost:3100";
+const OUT = path.resolve(process.argv[3] || "qa-out");
+fs.mkdirSync(OUT, { recursive: true });
+const results = [];
+const issues = [];
+let current = "";
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function watch(page, label) {
+  page.on("pageerror", (e) => issues.push({ step: current, where: label, kind: "js-error", detail: e.message.slice(0, 300) }));
+  page.on("console", (m) => {
+    if (m.type() !== "error") return;
+    const t = m.text();
+    if (/Failed to load resource: the server responded with a status of \d+/.test(t)) return; // נבדק דרך response
+    if (/favicon/.test(t)) return;
+    issues.push({ step: current, where: label, kind: "console", detail: t.slice(0, 300) });
+  });
+  page.on("response", (r) => {
+    const s = r.status();
+    const u = r.url().replace(B, "");
+    if (s < 400) return;
+    if (page.__allow?.some((re) => re.test(u))) return;
+    issues.push({ step: current, where: label, kind: `http-${s}`, detail: `${r.request().method()} ${u.slice(0, 160)}` });
+  });
+  page.on("requestfailed", (r) => {
+    const u = r.url().replace(B, "");
+    if (/\.(mp4|webm)(\?|$)/.test(u) || r.failure()?.errorText === "net::ERR_ABORTED") return; // וידאו שנקטע בניווט
+    issues.push({ step: current, where: label, kind: "request-failed", detail: `${u.slice(0, 160)} ${r.failure()?.errorText ?? ""}` });
+  });
+}
+
+async function step(name, fn) {
+  current = name;
+  const t = Date.now();
+  try {
+    await fn();
+    results.push({ name, ok: true, ms: Date.now() - t });
+    console.log(`✓ ${name} (${Date.now() - t}ms)`);
+  } catch (e) {
+    results.push({ name, ok: false, ms: Date.now() - t, error: String(e.message || e).split("\n")[0].slice(0, 300) });
+    console.log(`✗ ${name}: ${String(e.message || e).split("\n")[0]}`);
+  }
+}
+const assert = (c, m) => {
+  if (!c) throw new Error(m);
+};
+
+async function settle(p, ms = 500) {
+  await p.waitForLoadState("networkidle", { timeout: 20000 }).catch(() => {});
+  await wait(ms);
+}
+/** לא נשארים על "טוען" */
+async function notStuck(p, ms = 12000) {
+  const t = Date.now();
+  while (Date.now() - t < ms) {
+    const stuck = await p.locator("main").filter({ hasText: /^\s*טוען(\.\.\.|…)\s*$/ }).count();
+    const skel = await p.locator(".skel").count();
+    if (!stuck && !skel) return;
+    await wait(400);
+  }
+  throw new Error("הדף נשאר על טוען");
+}
+async function brokenImages(p) {
+  return p.evaluate(() =>
+    [...document.images].filter((i) => i.complete && i.currentSrc && i.naturalWidth === 0 && !i.closest("[hidden]")).map((i) => i.currentSrc.slice(0, 120)),
+  );
+}
+async function checkPage(p, label) {
+  await notStuck(p);
+  const broken = await brokenImages(p);
+  if (broken.length) issues.push({ step: current, where: label, kind: "broken-image", detail: broken.join(", ") });
+  const sw = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  if (sw > 2) issues.push({ step: current, where: label, kind: "horizontal-scroll", detail: `${sw}px` });
+}
+async function shot(p, name) {
+  await p.screenshot({ path: path.join(OUT, `${name}.png`) }).catch(() => {});
+}
+
+(async () => {
+  const br = await chromium.launch();
+  const desk = await br.newContext({ viewport: { width: 1366, height: 860 }, acceptDownloads: true });
+  const p = await desk.newPage();
+  watch(p, "desktop");
+  p.__allow = [];
+
+  // ---------- ציבורי ----------
+  await step("דף הבית", async () => {
+    await p.goto(B + "/", { waitUntil: "networkidle" });
+    assert(await p.locator("h1").count(), "אין כותרת");
+    await checkPage(p, "home");
+    assert(await p.locator(".lfoot .enh-by").count(), "חסר ENH בתחתית");
+  });
+  for (const [u, h] of [["/privacy", "פרטיות"], ["/terms", "תנאי"], ["/data-deletion", "מחיקת"]]) {
+    await step(`דף ${u}`, async () => {
+      const r = await p.goto(B + u, { waitUntil: "networkidle" });
+      assert(r.status() === 200, `סטטוס ${r.status()}`);
+      assert((await p.content()).includes(h), "תוכן חסר");
+      assert(!(await p.content()).includes("[שם"), "נשאר placeholder");
+      await checkPage(p, u);
+    });
+  }
+  await step("דף /connected אחרי חיבור רשת", async () => {
+    const r = await p.goto(B + "/connected", { waitUntil: "networkidle" });
+    assert(r.status() === 200, `סטטוס ${r.status()}`);
+    assert((await p.content()).includes("החשבון חובר"), "טקסט חסר");
+  });
+  await step("דשבורד בלי כניסה מפנה לכניסה", async () => {
+    await p.goto(B + "/dashboard", { waitUntil: "networkidle" });
+    assert(/\/login/.test(p.url()), `הגיע ל-${p.url()}`);
+  });
+  await step("כניסה: סיסמה שגויה מציגה שגיאה", async () => {
+    p.__allow = [/\/api\/auth\/login/];
+    await p.goto(B + "/login", { waitUntil: "networkidle" });
+    await p.fill("input[name=email]", "dana@example.com");
+    await p.fill("input[name=password]", "wrong-password-1");
+    await p.click("button[type=submit]");
+    await p.locator(".login-err").waitFor({ timeout: 8000 });
+    p.__allow = [];
+  });
+  await step("כניסה: עין מציגה סיסמה", async () => {
+    await p.locator(".pw-eye").first().click();
+    assert((await p.locator("input[name=password]").getAttribute("type")) === "text", "העין לא עובדת");
+  });
+  await step("שכחתי סיסמה: שתי הלשוניות", async () => {
+    await p.goto(B + "/forgot", { waitUntil: "networkidle" });
+    await checkPage(p, "forgot");
+    const tabs = p.locator(".auth-tabs button");
+    assert((await tabs.count()) >= 2, "אין לשוניות");
+    await tabs.nth(1).click();
+    await wait(300);
+  });
+  await step("איפוס עם קישור לא תקף", async () => {
+    await p.goto(B + "/reset?token=bad", { waitUntil: "networkidle" });
+    assert((await p.content()).includes("פג תוקף"), "אין הודעה");
+  });
+  await step("כניסה מוצלחת עם זכור אותי", async () => {
+    await p.goto(B + "/login?next=%2Fdashboard", { waitUntil: "networkidle" });
+    await p.fill("input[name=email]", "dana@example.com");
+    await p.fill("input[name=password]", "guide-demo-pass");
+    await p.click("button[type=submit]");
+    await p.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 15000 });
+    await settle(p);
+    assert(p.url().includes("/dashboard"), `הגיע ל-${p.url()}`);
+  });
+
+  // ---------- לקוחות ----------
+  let biz = null;
+  await step("דף לקוחות", async () => {
+    await p.goto(B + "/dashboard", { waitUntil: "networkidle" });
+    await checkPage(p, "dashboard");
+    assert((await p.locator("a.bizcell").count()) >= 3, "אין לקוחות ברשימה");
+    assert((await p.locator(".dashbar-me").innerText()).length > 0, "שם המשתמש לא מוצג");
+    await shot(p, "dashboard");
+  });
+  await step("הוספת לקוח חדש", async () => {
+    const form = p.locator(".card", { hasText: "לקוח חדש" }).first();
+    await form.locator("input").nth(0).fill("בדיקת QA");
+    await form.locator("input").nth(1).fill("054-9990000");
+    await form.locator("button[type=submit]").click();
+    await p.locator("a.bizcell", { hasText: "בדיקת QA" }).waitFor({ timeout: 10000 });
+  });
+  await step("חיפוש לקוח ולחיצה על שורה", async () => {
+    const s = p.locator("input[aria-label='חיפוש לקוח']");
+    if (await s.count()) {
+      await s.fill("מאפייה");
+      await wait(300);
+      await s.fill("");
+    }
+    await p.locator("tr.rowlink", { hasText: "מאפיית השדה" }).locator("td").nth(2).click();
+    await p.waitForURL(/\/dashboard\/biz_/, { timeout: 10000 });
+    biz = p.url().match(/biz_[a-z0-9]+/)[0];
+    await settle(p);
+    await checkPage(p, "business");
+  });
+
+  // ---------- כרטיס לקוח: כל הטאבים ----------
+  const tabs = ["שיחה", "יצירה", "מוצרים", "לידים", "קמפיינים", "אישורים", "תוכן", "תיק עסק", "חיבורים", "משימות", "יומן"];
+  for (const t of tabs) {
+    await step(`טאב ${t}`, async () => {
+      await p.locator(".tabs button", { hasText: t }).first().click();
+      await settle(p, 600);
+      await checkPage(p, `tab-${t}`);
+      await shot(p, `tab-${t}`);
+    });
+  }
+  await step("פעולות מהירות בכותרת", async () => {
+    await p.goto(`${B}/dashboard/${biz}`, { waitUntil: "networkidle" });
+    for (const label of ["🔎 מוצרים", "🎬 סרטון"]) {
+      await p.locator(".quick-actions .qa-btn", { hasText: label }).click();
+      await settle(p, 500);
+    }
+    assert((await p.locator(".tabs button.on").innerText()).includes("יצירה"), "סרטון לא עבר ליצירה");
+    await p.locator(".quick-actions .qa-btn", { hasText: "לדבר עם סער" }).click();
+    await p.locator(".saar-dock").waitFor({ timeout: 5000 });
+    await p.keyboard.press("Escape");
+  });
+  await step("קישור #products מחליף טאב", async () => {
+    await p.goto(`${B}/dashboard/${biz}#products`, { waitUntil: "networkidle" });
+    await settle(p, 500);
+    assert((await p.locator(".tabs button.on").innerText()).includes("מוצרים"), "לא עבר");
+  });
+  await step("מוצרים: חיפוש, סינון, קטגוריה", async () => {
+    await p.locator(".prod-filters input[type=search]").fill("לחם");
+    await wait(900);
+    const n = await p.locator(".prod").count();
+    assert(n >= 1, "החיפוש לא מצא");
+    await p.locator(".prod-filters input[type=search]").fill("");
+    await p.locator(".prod-filters input[type=number]").fill("30");
+    await wait(900);
+    await p.locator(".prod-filters input[type=number]").fill("");
+    await p.locator(".prod-cats button").nth(1).click();
+    await wait(800);
+    await p.locator(".prod-cats button").first().click();
+    await wait(500);
+  });
+  await step("מוצרים: כפתור מודעה פותח את סער עם בקשה", async () => {
+    await p.locator(".prod .prod-actions button", { hasText: "מודעה" }).first().click();
+    await p.locator(".saar-dock").waitFor({ timeout: 5000 });
+    const v = await p.locator(".sd-compose textarea").inputValue();
+    assert(v.includes("תכין מודעה"), `טקסט: ${v}`);
+    await p.keyboard.press("Escape");
+  });
+
+  // ---------- שיחה עם סער (סימולטור) ----------
+  const chat = async (text, expect) => {
+    await p.locator(".tabs button", { hasText: "שיחה" }).first().click();
+    await settle(p, 300);
+    const box = p.locator(".composer input[type=text]");
+    await box.fill(text);
+    await p.locator(".composer button[type=submit]").click();
+    await p.locator(".typing").waitFor({ state: "detached", timeout: 90000 }).catch(() => {});
+    await settle(p, 800);
+    const last = await p.locator(".chat .bubble.agent").last().innerText();
+    if (expect) assert(expect.test(last), `תשובה: ${last.slice(0, 140)}`);
+    return last;
+  };
+  await step("סער: הודעה רגילה", async () => {
+    await chat("היי סער", /בשמחה|✓/);
+  });
+  await step("סער: 3 גרסאות מודעה", async () => {
+    await chat("תכין 3 גרסאות למבצע של שישי", /✓|גרסה/);
+    const imgs = await p.locator(".chat .bubble img").count();
+    assert(imgs >= 3, `רק ${imgs} תמונות`);
+  });
+  await step("סער: קמפיין עם הגרסאות + כפתור אישור", async () => {
+    await chat("תעשה קמפיין מהגרסאות", null);
+    const btn = p.locator(".chat .waButtons button", { hasText: /אשר/ }).last();
+    await btn.waitFor({ timeout: 10000 });
+    await btn.click();
+    await p.locator(".typing").waitFor({ state: "detached", timeout: 90000 }).catch(() => {});
+    await settle(p, 800);
+    const last = await p.locator(".chat .bubble.agent").last().innerText();
+    assert(/קמפיין|הדגמה|עלה|הופעל/.test(last), `אחרי אישור: ${last.slice(0, 120)}`);
+  });
+  await step("סער: פוסט לרשתות + אישור", async () => {
+    await chat("תפרסם פוסט לסוף השבוע", null);
+    const btn = p.locator(".chat .waButtons button", { hasText: /לפרסם|אשר/ }).last();
+    await btn.waitFor({ timeout: 10000 });
+    await btn.click();
+    await p.locator(".typing").waitFor({ state: "detached", timeout: 90000 }).catch(() => {});
+    await settle(p, 800);
+    const last = await p.locator(".chat .bubble.agent").last().innerText();
+    assert(/פוסט|הדגמה/.test(last), `אחרי אישור: ${last.slice(0, 120)}`);
+  });
+  for (const [msg, re] of [
+    ["תחפש בקטלוג לחם", /✓/],
+    ["תחבר את הטיקטוק", /✓/],
+    ["איזה סרטונים יש", /✓/],
+    ["מה המצב עם הלידים", /✓/],
+    ["תזכיר לי להתקשר לספק", /✓/],
+  ]) {
+    await step(`סער: "${msg}"`, async () => {
+      await chat(msg, re);
+    });
+  }
+
+  // ---------- לידים, חיבורים, יומן ----------
+  await step("לידים: סימון סגר עם סכום", async () => {
+    await p.locator(".tabs button", { hasText: "לידים" }).first().click();
+    await settle(p, 500);
+    const row = p.locator("table tbody tr").first();
+    const sel = row.locator("select");
+    if (await sel.count()) {
+      await sel.first().selectOption({ index: 1 }).catch(() => {});
+    }
+    const btn = row.locator("button").first();
+    if (await btn.count()) await btn.click().catch(() => {});
+    await settle(p, 800);
+    await checkPage(p, "leads-after");
+  });
+  await step("חיבורים: שמירת הגדרות", async () => {
+    await p.locator(".tabs button", { hasText: "חיבורים" }).first().click();
+    await settle(p, 600);
+    const card = p.locator(".card", { hasText: "חיבורים והגדרות" }).first();
+    await card.locator("button", { hasText: "שמור" }).click();
+    await settle(p, 800);
+    await checkPage(p, "connections-save");
+  });
+  await step("חיבורים: כרטיס רשתות", async () => {
+    assert(await p.locator(".card", { hasText: "רשתות חברתיות" }).count(), "אין כרטיס רשתות");
+  });
+  await step("יומן: יש רשומות", async () => {
+    await p.locator(".tabs button", { hasText: "יומן" }).first().click();
+    await settle(p, 800);
+    assert((await p.locator(".t.audit tbody tr").count()) >= 1, "יומן ריק");
+  });
+
+  // ---------- עורך מודעות ----------
+  await step("עורך מודעות: נטען עם תצוגה", async () => {
+    await p.goto(`${B}/dashboard/${biz}/design`, { waitUntil: "networkidle" });
+    await settle(p, 1200);
+    await checkPage(p, "ad-editor");
+    const drawn = await p.evaluate(() => {
+      const c = document.querySelector(".ed-canvas canvas");
+      if (!c) return false;
+      const d = c.getContext("2d").getImageData(c.width / 2, c.height / 2, 1, 1).data;
+      return d[3] > 0;
+    });
+    assert(drawn, "הקנבס ריק");
+  });
+  for (const t of ["תמונה", "טקסט", "תבנית", "צבע", "סער"]) {
+    await step(`עורך מודעות: כלי ${t}`, async () => {
+      await p.locator(".ed-rail button", { hasText: t }).click();
+      await wait(500);
+      assert(await p.locator(".ed-panel h3").count(), "פאנל ריק");
+    });
+  }
+  await step("עורך מודעות: עריכה, גדלים, ביטול, שמירה", async () => {
+    await p.locator(".ed-rail button", { hasText: "טקסט" }).click();
+    await p.fill(".ed-panel textarea", "בדיקת QA");
+    for (const a of ["9:16", "1:1", "4:5"]) {
+      await p.locator(".ed-sizes button", { hasText: a }).click();
+      await wait(250);
+    }
+    await p.locator(".ed-rail button", { hasText: "תבנית" }).click();
+    await p.locator(".ed-templates button").nth(1).click();
+    await p.locator(".ed-rail button", { hasText: "צבע" }).click();
+    await p.locator(".ed-swatches button").nth(2).click();
+    await p.locator(".ed-top button[title*='ביטול']").click();
+    await p.locator(".ed-top button", { hasText: "שמירה" }).click();
+    await p.locator(".ed-status", { hasText: "נשמר" }).waitFor({ timeout: 15000 });
+  });
+  await step("עורך מודעות: תמונה מהקטלוג", async () => {
+    await p.locator(".ed-rail button", { hasText: "תמונה" }).click();
+    await wait(900);
+    const items = p.locator(".ed-panel .ed-grid button");
+    assert((await items.count()) > 0, "אין תמונות");
+    await items.last().click();
+    await wait(1200);
+  });
+  await step("עורך מודעות: העלאת תמונה", async () => {
+    const f = path.join(OUT, "upload.png");
+    await p.screenshot({ path: f, clip: { x: 0, y: 0, width: 300, height: 300 } });
+    await p.locator(".ed-panel input[type=file]").setInputFiles(f);
+    await p.locator(".ed-status", { hasText: /מעלה/ }).waitFor({ state: "detached", timeout: 20000 }).catch(() => {});
+    await wait(1200);
+  });
+  await step("עורך מודעות: הורדה", async () => {
+    const [dl] = await Promise.all([p.waitForEvent("download", { timeout: 10000 }), p.locator(".ed-top button", { hasText: "הורדה" }).click()]);
+    const name = await dl.suggestedFilename();
+    assert(/\.png$/i.test(name), `שם הקובץ: ${name}`);
+  });
+  await step("עורך מודעות: פרסום פותח את סער", async () => {
+    await p.locator(".ed-top button", { hasText: "פרסום" }).click();
+    await p.locator(".saar-dock").waitFor({ timeout: 15000 });
+    assert((await p.locator(".sd-compose textarea").inputValue()).includes("image_asset_id"), "בלי מזהה");
+    await p.keyboard.press("Escape");
+  });
+
+  // ---------- יצירה + עורך וידאו ----------
+  let vid = null;
+  await step("יצירה: גלריית מודעות + סרטון חדש (תכנון לעריכה)", async () => {
+    await p.goto(`${B}/dashboard/${biz}#create`, { waitUntil: "networkidle" });
+    await settle(p, 800);
+    assert((await p.locator(".ad-item").count()) >= 1, "גלריה ריקה");
+    await p.fill("#v-idea", "סרטון בדיקה קצר");
+    await p.locator("button", { hasText: "תכנון לעריכה" }).click();
+    await p.waitForURL(/\/video\//, { timeout: 60000 });
+    vid = p.url().match(/video\/([^/?#]+)/)[1];
+    await settle(p, 1200);
+    await checkPage(p, "video-editor");
+  });
+  for (const t of ["מדיה", "טקסט", "סצנה", "אודיו", "סגנון", "סער"]) {
+    await step(`עורך וידאו: כלי ${t}`, async () => {
+      await p.locator(".ed-rail button", { hasText: t }).click();
+      await wait(400);
+      assert(await p.locator(".ed-panel h3").count(), "פאנל ריק");
+    });
+  }
+  await step("עורך וידאו: סצנות (בחירה, שכפול, מחיקה, הוספה, גרירה)", async () => {
+    const clips = p.locator(".ed-clip");
+    const n0 = await clips.count();
+    assert(n0 >= 2, "אין סצנות");
+    await clips.nth(1).click();
+    await p.locator(".ed-tl-head button", { hasText: "שכפול" }).click();
+    await wait(300);
+    assert((await clips.count()) === n0 + 1, "שכפול לא עבד");
+    await p.locator(".ed-tl-head button", { hasText: "מחיקה" }).click();
+    await wait(300);
+    assert((await clips.count()) === n0, "מחיקה לא עבדה");
+    await p.locator(".ed-add").click();
+    await wait(300);
+    assert((await clips.count()) === n0 + 1, "הוספה לא עבדה");
+    await clips.nth(0).dragTo(clips.nth(2));
+    await wait(400);
+    await p.keyboard.press("ArrowLeft");
+    await p.keyboard.press("Delete");
+    await wait(1500);
+    await p.locator(".ed-meta", { hasText: /נשמר/ }).waitFor({ timeout: 8000 });
+  });
+  await step("עורך וידאו: עריכת טקסט ומשך", async () => {
+    await p.locator(".ed-rail button", { hasText: "טקסט" }).click();
+    await p.locator(".ed-panel textarea").fill("טקסט בדיקה");
+    await p.locator(".ed-seg button", { hasText: "באמצע" }).click();
+    await p.locator(".ed-rail button", { hasText: "סצנה" }).click();
+    const r = p.locator(".ed-panel input[type=range]").first();
+    if (await r.isEnabled()) await r.fill("3");
+    await p.locator(".ed-rail button", { hasText: "אודיו" }).click();
+    await p.locator(".ed-chips button").first().click();
+    await wait(1500);
+  });
+  await step("עורך וידאו: ייצוא (רינדור)", async () => {
+    await p.locator(".ed-top .ed-primary").click();
+    await p.locator(".ed-status .spinner").waitFor({ state: "detached", timeout: 240000 }).catch(() => {});
+    await settle(p, 1000);
+    const st = await p.locator(".ed-status").innerText();
+    assert(!/נכשל|שגיאה/.test(st), st);
+    assert(await p.locator(".ed-canvas video").count(), `אין סרטון אחרי ייצוא: ${st}`);
+  });
+  await step("עורך וידאו: שליחה לבעל העסק + פרסום", async () => {
+    await p.locator(".ed-top button", { hasText: "לבעל העסק" }).click();
+    await settle(p, 1200);
+    await p.locator(".ed-top button", { hasText: "פרסום" }).click();
+    await p.locator(".saar-dock").waitFor({ timeout: 5000 });
+    await p.keyboard.press("Escape");
+  });
+
+  // ---------- סטודיו ----------
+  await step("סטודיו: כל הנושאים", async () => {
+    await p.goto(`${B}/studio`, { waitUntil: "networkidle" });
+    await settle(p, 600);
+    await checkPage(p, "studio");
+    const sections = await p.locator(".hub-section").count();
+    assert(sections === 5, `${sections} נושאים`);
+    for (const t of ["תמונות", "וידאו", "פרסום", "קמפיינים", "מוצרים", "הכל"]) {
+      await p.locator(".hub-tabs button", { hasText: t }).click();
+      await wait(200);
+    }
+  });
+  const hubLinks = await (async () => {
+    await p.goto(`${B}/studio`, { waitUntil: "networkidle" });
+    await settle(p, 600);
+    return p.$$eval("a.hub-item", (as) => as.map((a) => ({ href: a.getAttribute("href"), t: a.querySelector("b")?.textContent })));
+  })();
+  for (const l of hubLinks) {
+    await step(`סטודיו → ${l.t}`, async () => {
+      await p.goto(B + l.href, { waitUntil: "networkidle" });
+      await settle(p, 900);
+      await checkPage(p, `hub-${l.t}`);
+    });
+  }
+  await step("סטודיו: כרטיסי סער פותחים את סער על הלקוח", async () => {
+    await p.goto(`${B}/studio`, { waitUntil: "networkidle" });
+    await settle(p, 600);
+    const btns = p.locator("button.hub-item");
+    const n = await btns.count();
+    for (let i = 0; i < n; i++) {
+      await btns.nth(i).click();
+      await p.locator(".sd-compose textarea").waitFor({ timeout: 5000 });
+      await p.keyboard.press("Escape");
+      await wait(150);
+    }
+  });
+  await step("קמפיין מאתר: נטען", async () => {
+    await p.goto(`${B}/studio/site`, { waitUntil: "networkidle" });
+    await checkPage(p, "studio-site");
+  });
+
+  // ---------- סער צף ----------
+  await step("סער צף: Ctrl+K, בחירת לקוח, פקודה מהירה, שליחה", async () => {
+    await p.goto(`${B}/dashboard`, { waitUntil: "networkidle" });
+    await p.keyboard.press("Control+k");
+    await p.locator(".saar-dock").waitFor({ timeout: 5000 });
+    const sel = p.locator(".sd-title select");
+    await sel.selectOption({ label: "מאפיית השדה" });
+    await wait(600);
+    await p.locator(".sd-quick button").first().click();
+    await p.locator(".sd-compose textarea").fill("היי");
+    await p.keyboard.press("Enter");
+    await p.locator(".sd-msgs .typing").waitFor({ state: "detached", timeout: 60000 }).catch(() => {});
+    await wait(800);
+    assert(/בשמחה|✓/.test(await p.locator(".sd-msgs .bubble.agent").last().innerText()), "אין תשובה");
+    await p.keyboard.press("Escape");
+  });
+
+  // ---------- צוות, הגדרות, מדריך, דוח ----------
+  await step("צוות: הזמנה, קישור איפוס, יומן", async () => {
+    await p.goto(`${B}/dashboard/team`, { waitUntil: "networkidle" });
+    await checkPage(p, "team");
+    await p.locator("form.row input").fill("new@example.com");
+    await p.locator("form.row button[type=submit]").click();
+    await p.locator(".linkbox code").first().waitFor({ timeout: 8000 });
+    await p.locator("button", { hasText: "קישור איפוס" }).first().click();
+    await wait(800);
+    assert((await p.locator(".card", { hasText: "יומן פעולות" }).locator("tbody tr").count()) > 0, "יומן ריק");
+  });
+  await step("צוות: שינוי סיסמה עם סיסמה נוכחית שגויה מציג שגיאה", async () => {
+    p.__allow = [/\/api\/admin\/team/];
+    await p.fill("input[name=current]", "wrong-pass-123");
+    await p.fill("input[name=password]", "new-pass-12345");
+    await p.locator(".pwform button[type=submit]").click();
+    await p.locator(".err").first().waitFor({ timeout: 8000 });
+    p.__allow = [];
+  });
+  await step("הגדרות", async () => {
+    await p.goto(`${B}/dashboard/setup`, { waitUntil: "networkidle" });
+    await checkPage(p, "setup");
+  });
+  await step("מדריך: כל הפרקים, תמונות וסרטונים", async () => {
+    await p.goto(`${B}/dashboard/guide`, { waitUntil: "networkidle" });
+    await p.locator("button", { hasText: "לפתוח הכל" }).click();
+    await wait(800);
+    await p.evaluate(async () => {
+      for (let y = 0; y < document.body.scrollHeight; y += 700) {
+        scrollTo(0, y);
+        await new Promise((r) => setTimeout(r, 80));
+      }
+    });
+    await wait(1500);
+    await checkPage(p, "guide");
+    const chapters = await p.locator(".g-ch").count();
+    assert(chapters >= 18, `${chapters} פרקים`);
+    const vids = await p.$$eval(".g-fig video", (vs) => vs.map((v) => v.getAttribute("src")));
+    for (const v of vids) {
+      const r = await desk.request.get(B + v);
+      assert(r.status() === 200, `סרטון ${v}: ${r.status()}`);
+    }
+    await p.fill(".g-tools input", "סיסמה");
+    await wait(300);
+    assert((await p.locator(".g-ch").count()) >= 1, "חיפוש לא מצא");
+  });
+  await step("דף לקוח חי (דוח)", async () => {
+    const info = await (await desk.request.get(`${B}/api/admin/businesses/${biz}/onboarding`)).json();
+    assert(info.report_url, "אין קישור דוח");
+    await p.goto(info.report_url.replace(/^https?:\/\/[^/]+/, B), { waitUntil: "networkidle" });
+    await checkPage(p, "report");
+  });
+  await step("API: בריאות ו-cron", async () => {
+    const h = await (await desk.request.get(B + "/api/health")).json();
+    assert(h.ok, JSON.stringify(h));
+    const c = await desk.request.get(B + "/api/cron?job=daily", { headers: { authorization: "Bearer qa-cron" } });
+    assert(c.status() === 200, `cron ${c.status()}`);
+    const cj = await c.json();
+    const errs = Object.entries(cj).filter(([k, v]) => /error/.test(k) && v);
+    assert(!errs.length, JSON.stringify(errs));
+  });
+  await step("יציאה", async () => {
+    await p.goto(`${B}/dashboard`, { waitUntil: "networkidle" });
+    await p.locator(".dashbar-out button").click();
+    await p.waitForURL(/\/login|\/$/, { timeout: 8000 });
+  });
+
+  // ---------- טלפון ----------
+  const mob = await br.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const mp = await mob.newPage();
+  watch(mp, "mobile");
+  mp.__allow = [];
+  await step("טלפון: כניסה", async () => {
+    await mp.goto(B + "/login", { waitUntil: "networkidle" });
+    await mp.fill("input[name=email]", "dana@example.com");
+    await mp.fill("input[name=password]", "guide-demo-pass");
+    await mp.click("button[type=submit]");
+    await mp.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 15000 });
+  });
+  const mobilePages = [
+    ["/dashboard", "לקוחות"],
+    [`/dashboard/${biz}`, "כרטיס"],
+    [`/dashboard/${biz}#products`, "מוצרים"],
+    [`/dashboard/${biz}#create`, "יצירה"],
+    [`/dashboard/${biz}#connections`, "חיבורים"],
+    [`/dashboard/${biz}/design`, "עורך מודעות"],
+    ...(vid ? [[`/dashboard/${biz}/video/${vid}`, "עורך וידאו"]] : []),
+    ["/studio", "סטודיו"],
+    ["/dashboard/team", "צוות"],
+    ["/dashboard/setup", "הגדרות"],
+    ["/dashboard/guide", "מדריך"],
+    ["/", "דף הבית"],
+  ];
+  for (const [u, n] of mobilePages) {
+    await step(`טלפון: ${n}`, async () => {
+      await mp.goto(B + u, { waitUntil: "networkidle" });
+      await settle(mp, 900);
+      await checkPage(mp, `m-${n}`);
+      await mp.screenshot({ path: path.join(OUT, `m-${n}.png`) });
+    });
+  }
+  await step("טלפון: סער צף נפתח במסך מלא ושולח", async () => {
+    await mp.goto(`${B}/dashboard/${biz}`, { waitUntil: "networkidle" });
+    await mp.locator(".saar-fab").tap();
+    await mp.locator(".saar-dock").waitFor({ timeout: 5000 });
+    const box = await mp.locator(".saar-dock").boundingBox();
+    assert(box && box.width >= 380, "לא במסך מלא");
+    await mp.locator(".sd-x").tap();
+  });
+  await step("טלפון: עורך וידאו, סרגל כלים תחתון", async () => {
+    if (!vid) throw new Error("אין סרטון");
+    await mp.goto(`${B}/dashboard/${biz}/video/${vid}`, { waitUntil: "networkidle" });
+    await settle(mp, 800);
+    for (const t of ["מדיה", "טקסט", "סצנה", "אודיו"]) {
+      await mp.locator(".ed-tabbar button", { hasText: t }).tap();
+      await wait(250);
+    }
+    assert(await mp.locator(".ed-tabbar").isVisible(), "סרגל לא גלוי");
+  });
+
+  await br.close();
+  const failed = results.filter((r) => !r.ok);
+  fs.writeFileSync(path.join(OUT, "report.json"), JSON.stringify({ results, issues }, null, 2));
+  console.log(`\n=== ${results.length - failed.length}/${results.length} שלבים עברו · ${issues.length} תקלות שנתפסו ===`);
+  for (const f of failed) console.log(`✗ ${f.name}: ${f.error}`);
+  const grouped = {};
+  for (const i of issues) {
+    const k = `${i.kind} | ${i.detail}`;
+    grouped[k] = grouped[k] ?? { ...i, n: 0, steps: new Set() };
+    grouped[k].n++;
+    grouped[k].steps.add(i.step);
+  }
+  for (const g of Object.values(grouped)) console.log(`! [${g.kind}] ×${g.n} ${g.detail} — ${[...g.steps].slice(0, 3).join(" / ")}`);
+})();

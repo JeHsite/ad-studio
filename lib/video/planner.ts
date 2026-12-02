@@ -67,7 +67,7 @@ export function fallbackPlan(input: PlanInput, assets: repo.AssetInfo[], busines
   const images = assets.filter((a) => a.mime.startsWith("image/"));
   const all = [...videos, ...images];
   let k = 0;
-  const words = input.idea.trim().split(/\s+/);
+  const words = (input.idea ?? "").trim().split(/\s+/).filter(Boolean);
   for (const sc of spec.scenes) {
     if (sc.kind !== "clip" && sc.kind !== "image") continue;
     // קודם חומרים שעוד לא שובצו, ואחר כך חוזרים עליהם (חיתוך אחר בסרטון), כדי שלא יישארו סצנות ריקות
@@ -94,7 +94,7 @@ export function fallbackPlan(input: PlanInput, assets: repo.AssetInfo[], busines
   if (input.voiceover) spec.voiceover.enabled = true;
   if (input.music === false) spec.music.mood = "none";
   if (input.captions !== undefined) spec.captions = input.captions;
-  return { title: input.idea.slice(0, 50) || FORMATS[input.format].name, spec, alt_hooks: [] };
+  return { title: (input.idea ?? "").slice(0, 50) || FORMATS[input.format].name, spec, alt_hooks: [] };
 }
 
 export async function planVideo(business: repo.Business, input: PlanInput): Promise<{ title: string; spec: VideoSpec; alt_hooks: string[]; issues: string[] }> {
@@ -106,9 +106,10 @@ export async function planVideo(business: repo.Business, input: PlanInput): Prom
   const aiAllowed = Math.min(input.ai_clips ?? 0, aiLeft);
 
   let plan: { title: string; spec: VideoSpec; alt_hooks: string[] };
+  const planIssues: string[] = [];
   if (!process.env.ANTHROPIC_API_KEY) {
     plan = fallbackPlan(input, chosen, business.name);
-  } else {
+  } else try {
     const f = FORMATS[input.format];
     const model = packageOf(business).routing === "strongest" ? STRONG_MODEL : SMART_MODEL;
     const p = business.profile;
@@ -196,6 +197,11 @@ ${prefsSummary(prefs)}
         scenes,
       },
     };
+  } catch (e) {
+    // תכנון חכם לא זמין (עומס, תשובה לא תקינה, ניתוק): בונים תכנון בסיסי שאפשר לערוך, במקום להיכשל
+    console.error("video planner fallback", business.id, e instanceof Error ? e.message : e);
+    plan = fallbackPlan(input, chosen, business.name);
+    planIssues.push("התכנון החכם לא היה זמין, אז נבנה סרטון בסיסי מהחומרים. אפשר לערוך אותו בעורך.");
   }
   const withPrefs = applyPrefs(plan.spec, prefs);
   // העדפה שנלמדה לא דורסת בקשה מפורשת
@@ -204,5 +210,5 @@ ${prefsSummary(prefs)}
   if (input.voiceover !== undefined) withPrefs.voiceover.enabled = input.voiceover;
   const lite = new Map<string, AssetLite>(all.map((a) => [a.id, { id: a.id, kind: a.kind, mime: a.mime, meta: a.meta }]));
   const { spec, issues } = normalizeSpec(withPrefs, lite);
-  return { title: plan.title, spec, alt_hooks: plan.alt_hooks, issues };
+  return { title: plan.title, spec, alt_hooks: plan.alt_hooks, issues: [...planIssues, ...issues] };
 }

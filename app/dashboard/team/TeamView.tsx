@@ -1,5 +1,6 @@
 "use client";
 
+import { getJson, LoadFail } from "../../_brand/load";
 import { useCallback, useEffect, useState } from "react";
 import { PasswordField } from "../../_brand/AuthFields";
 import { AuditTable } from "../../_brand/AuditTable";
@@ -46,7 +47,8 @@ export function TeamView() {
   const [invite, setInvite] = useState({ email: "", link: "" });
   const [resetLinks, setResetLinks] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
-  const load = useCallback(() => fetch("/api/admin/team").then((r) => r.json()).then(setD), []);
+  const [loadErr, setLoadErr] = useState<string | null>(null);
+  const load = useCallback(() => getJson<Data>("/api/admin/team").then((x) => (setD(x), setLoadErr(null))).catch((e: Error) => setLoadErr(e.message)), []);
   useEffect(() => {
     load();
   }, [load]);
@@ -69,7 +71,7 @@ export function TeamView() {
     }
   }
 
-  if (!d) return <main className="wrap"><p className="muted">טוען…</p></main>;
+  if (!d) return <main className="wrap">{loadErr ? <LoadFail msg={loadErr} onRetry={() => (setLoadErr(null), load())} /> : <p className="muted">טוען…</p>}</main>;
 
   return (
     <main className="wrap">

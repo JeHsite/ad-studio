@@ -1,5 +1,6 @@
 "use client";
 
+import { getJson, LoadFail } from "../../../_brand/load";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ASPECTS, type Aspect, type FontFamily, type Template } from "@/lib/compose-core";
@@ -51,13 +52,19 @@ export function AdEditor({ businessId, fromAsset, startImage, startHeadline, sta
   const [prodQ, setProdQ] = useState("");
   const [prods, setProds] = useState<CatalogProduct[] | null>(null);
   const [safe, setSafe] = useState(false);
+  const [bootErr, setBootErr] = useState<string | null>(null);
+  const [boot, setBoot] = useState(0);
   const canvas = useRef<HTMLCanvasElement>(null);
 
   // טעינה: מודעה קיימת לעריכה, או התחלה חדשה עם צבע המותג
   useEffect(() => {
-    fetch(`/api/admin/ads?business_id=${businessId}`)
-      .then((r) => r.json())
-      .then((d: { brand: { name: string; color: string }; ads: AssetInfo[]; images: AssetInfo[] }) => {
+    getJson<{ brand: { name: string; color: string }; ads: AssetInfo[]; images: AssetInfo[] }>(`/api/admin/ads?business_id=${businessId}`)
+      .catch((e: Error) => {
+        setBootErr(e.message);
+        return null;
+      })
+      .then((d) => {
+        if (!d) return;
         setBrand(d.brand);
         setImages(d.images);
         const existing = fromAsset ? (d.ads.find((a) => a.id === fromAsset)?.meta.editor as AdSpec | undefined) : undefined;
@@ -73,7 +80,7 @@ export function AdEditor({ businessId, fromAsset, startImage, startHeadline, sta
         );
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [businessId, fromAsset, startImage, startHeadline]);
+  }, [businessId, fromAsset, startImage, startHeadline, boot]);
 
   const update = useCallback((fn: (s: AdSpec) => void) => {
     setSpec((cur) => {
@@ -202,7 +209,8 @@ export function AdEditor({ businessId, fromAsset, startImage, startHeadline, sta
   }
 
   const dims = useMemo(() => (spec ? ASPECTS[spec.aspect] : ASPECTS["4:5"]), [spec]);
-  if (!spec) return <main className="wrap"><p className="muted">טוען את העורך…</p></main>;
+  if (!spec)
+    return <main className="wrap">{bootErr ? <LoadFail title="לא הצלחתי לפתוח את העורך" msg={bootErr} onRetry={() => (setBootErr(null), setBoot((x) => x + 1))} /> : <p className="muted">טוען את העורך…</p>}</main>;
   const o = spec.overlay;
   const setO = (k: keyof typeof o, v: string) => update((s) => (s.overlay[k] = v));
 
@@ -279,7 +287,7 @@ export function AdEditor({ businessId, fromAsset, startImage, startHeadline, sta
                       })
                     }
                   >
-                    <img src={`/api/img?url=${encodeURIComponent(p.images[0])}`} alt="" loading="lazy" />
+                    <img src={p.images[0].startsWith("/") ? p.images[0] : `/api/img?url=${encodeURIComponent(p.images[0])}`} alt="" loading="lazy" />
                   </button>
                 ))}
               </div>

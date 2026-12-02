@@ -1,5 +1,6 @@
 "use client";
 
+import { getJson } from "../../_brand/load";
 import { useCallback, useEffect, useState } from "react";
 
 interface Acc { id: string; platform: string; username?: string; name?: string; picture?: string | null; url?: string; needs_reconnect: boolean }
@@ -13,7 +14,7 @@ export function SocialCard({ businessId }: { businessId: string }) {
   const [links, setLinks] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const load = useCallback(() => fetch(`/api/admin/social?business_id=${businessId}`).then((r) => r.json()).then(setD), [businessId]);
+  const load = useCallback(() => getJson<Data>(`/api/admin/social?business_id=${businessId}`).then(setD).catch((e: Error) => setErr(e.message)), [businessId]);
   useEffect(() => {
     load();
     // חזרה מחלון החיבור: מרעננים
@@ -37,7 +38,7 @@ export function SocialCard({ businessId }: { businessId: string }) {
     load();
   }
 
-  if (!d) return <div className="card"><h2>רשתות חברתיות</h2><p className="muted">טוען…</p></div>;
+  if (!d) return <div className="card"><h2>רשתות חברתיות</h2>{err ? <p className="err">{err} <button type="button" className="ghost sm" onClick={() => (setErr(null), load())}>נסה שוב</button></p> : <p className="muted">טוען…</p>}</div>;
   const byPlatform = (p: string) => d.accounts.filter((a) => a.platform === p);
 
   return (

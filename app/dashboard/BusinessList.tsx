@@ -1,5 +1,6 @@
 "use client";
 
+import { getJson } from "../_brand/load";
 import Link from "next/link";
 import { BRAND } from "@/lib/brand";
 import { useEffect, useState } from "react";
@@ -19,13 +20,15 @@ export function BusinessList({ agentName, status }: { agentName: string; status:
   const [q, setQ] = useState("");
   const [error, setError] = useState<string | null>(null);
 
+  const [loadErr, setLoadErr] = useState<string | null>(null);
   const load = () =>
-    fetch("/api/admin/businesses")
-      .then((r) => r.json())
-      .then((d: { businesses: Business[]; usage_usd: Record<string, number> }) => {
+    getJson<{ businesses: Business[]; usage_usd: Record<string, number> }>("/api/admin/businesses")
+      .then((d) => {
         setList(d.businesses);
         setUsage(d.usage_usd);
-      });
+        setLoadErr(null);
+      })
+      .catch((e: Error) => setLoadErr(e.message));
   useEffect(() => {
     load();
     fetch("/api/admin/attention").then((r) => r.json()).then(setAttention).catch(() => {});
@@ -121,7 +124,7 @@ export function BusinessList({ agentName, status }: { agentName: string; status:
           {(list?.length ?? 0) > 4 && <input type="search" placeholder="חיפוש לקוח…" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 220 }} aria-label="חיפוש לקוח" />}
         </div>
         {!list ? (
-          <p className="muted">טוען...</p>
+          loadErr ? <p className="err">{loadErr} <button type="button" className="ghost sm" onClick={() => (setLoadErr(null), load())}>נסה שוב</button></p> : <p className="muted">טוען...</p>
         ) : list.length === 0 ? (
           <p className="muted">עוד אין לקוחות. הוסף את הראשון למעלה.</p>
         ) : (

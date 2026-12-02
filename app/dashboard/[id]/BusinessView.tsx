@@ -1,5 +1,6 @@
 "use client";
 
+import { getJson } from "../../_brand/load";
 import { ProductsTab } from "./ProductsTab";
 import { CreateTab } from "./CreateTab";
 import { SocialCard } from "./SocialCard";
@@ -610,8 +611,8 @@ function Onboarding({ business, onPickAsset }: { business: Business; onPickAsset
   const [note, setNote] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch(`/api/admin/businesses/${business.id}/onboarding`).then((r) => r.json()).then(setInfo);
-    fetch("/api/admin/shared-assets").then((r) => r.json()).then(setAssets);
+    getJson<typeof info>(`/api/admin/businesses/${business.id}/onboarding`).then(setInfo).catch(() => setInfo({ wa_link: null, qr: null, report_url: null }));
+    getJson<typeof assets>("/api/admin/shared-assets").then(setAssets).catch(() => {});
   }, [business.id]);
 
   async function post(action: "check" | "welcome") {

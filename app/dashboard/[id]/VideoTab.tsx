@@ -1,5 +1,6 @@
 "use client";
 
+import { getJson, LoadFail } from "../../_brand/load";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import type { AssetInfo } from "@/lib/db/repo";
@@ -64,7 +65,8 @@ export function VideoTab({ businessId }: { businessId: string }) {
   }, []);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const load = useCallback(() => fetch(`/api/admin/videos?business_id=${businessId}`).then((r) => r.json()).then(setD), [businessId]);
+  const [loadErr, setLoadErr] = useState<string | null>(null);
+  const load = useCallback(() => getJson<VideoData>(`/api/admin/videos?business_id=${businessId}`).then((x) => (setD(x), setLoadErr(null))).catch((e: Error) => setLoadErr(e.message)), [businessId]);
   useEffect(() => {
     load();
   }, [load]);
@@ -98,7 +100,7 @@ export function VideoTab({ businessId }: { businessId: string }) {
     window.location.href = `/dashboard/${businessId}/video/${r.project.id}`;
   }
 
-  if (!d) return <p className="muted">טוען…</p>;
+  if (!d) return loadErr ? <LoadFail title="לא הצלחתי לטעון את הסרטונים" msg={loadErr} onRetry={() => (setLoadErr(null), load())} /> : <p className="muted">טוען…</p>;
   const aiLeft = d.ai.allowed ? Math.max(0, d.ai.quota - d.ai.used) : 0;
 
   return (

@@ -1,5 +1,6 @@
 "use client";
 
+import { getJson, LoadFail } from "../../../../_brand/load";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AssetInfo } from "@/lib/db/repo";
@@ -40,11 +41,15 @@ export function VideoEditor({ businessId, projectId }: { businessId: string; pro
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clipRef = useRef<HTMLVideoElement | null>(null);
 
+  const [bootErr, setBootErr] = useState<string | null>(null);
   const load = useCallback(async () => {
-    const [p, v] = await Promise.all([
-      fetch(`/api/admin/videos/${projectId}`).then((r) => r.json()),
-      fetch(`/api/admin/videos?business_id=${businessId}`).then((r) => r.json()),
-    ]);
+    let p: { project?: VideoProject }, v: { media?: AssetInfo[] };
+    try {
+      [p, v] = await Promise.all([getJson<{ project?: VideoProject }>(`/api/admin/videos/${projectId}`), getJson<{ media?: AssetInfo[] }>(`/api/admin/videos?business_id=${businessId}`)]);
+      setBootErr(null);
+    } catch (e) {
+      return setBootErr(e instanceof Error ? e.message : "שגיאה");
+    }
     if (p.project) {
       setProject(p.project);
       setSpec(p.project.spec);
@@ -96,7 +101,8 @@ export function VideoEditor({ businessId, projectId }: { businessId: string; pro
     addEventListener("keydown", h);
     return () => removeEventListener("keydown", h);
   }, []);
-  if (!spec || !project || !tl) return <main className="wrap"><p className="muted">טוען…</p></main>;
+  if (!spec || !project || !tl)
+    return <main className="wrap">{bootErr ? <LoadFail title="לא הצלחתי לפתוח את הסרטון" msg={bootErr} onRetry={() => load()} /> : <p className="muted">טוען…</p>}</main>;
   const scene = spec.scenes[Math.min(sel, spec.scenes.length - 1)];
   const asset = scene?.asset_id ? media.find((m) => m.id === scene.asset_id) : undefined;
   const setScene = (patch: Partial<Scene>) => update((s) => Object.assign(s.scenes[sel], patch));

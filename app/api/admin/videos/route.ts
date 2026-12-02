@@ -46,6 +46,7 @@ export async function POST(req: Request) {
     mode?: "auto" | "blank";
     render?: boolean;
   };
+  body.idea = String(body.idea ?? "").trim();
   const business = await repo.getBusiness(body.business_id);
   if (!business) return NextResponse.json({ error: "עסק לא נמצא" }, { status: 404 });
   if (!FORMATS[body.format]) return NextResponse.json({ error: "פורמט לא מוכר" }, { status: 400 });
@@ -58,9 +59,9 @@ export async function POST(req: Request) {
     const input = { ...body, aspect: body.aspect ?? "9:16", reference };
     const plan =
       body.mode === "blank"
-        ? { ...fallbackPlan(input, (await repo.listAssets(business.id)).filter((a) => body.asset_ids?.includes(a.id)), business.name), issues: [] }
+        ? { ...fallbackPlan(input, (await repo.listAssets(business.id)).filter((a) => body.asset_ids?.includes(a.id)), business.name), issues: [] as string[] }
         : await planVideo(business, input);
-    const project = await vrepo.createVideoProject(business.id, { title: plan.title || body.idea.slice(0, 50), spec: plan.spec, idea: body.idea, reference: reference as never });
+    const project = await vrepo.createVideoProject(business.id, { title: plan.title || body.idea.slice(0, 50) || FORMATS[body.format].name, spec: plan.spec, idea: body.idea, reference: reference as never });
     if (body.render) {
       const r = await buildVideo(business, project.id, { critic: true, waitAiMs: 120_000 });
       return NextResponse.json({ project: r.project, status: r.status, warnings: r.warnings, qa: r.qa, alt_hooks: plan.alt_hooks, issues: plan.issues });

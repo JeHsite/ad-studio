@@ -1,5 +1,6 @@
 "use client";
 
+import { getJson, LoadFail } from "../../_brand/load";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CatalogProduct, CatalogStatus } from "@/lib/catalog";
 
@@ -30,6 +31,7 @@ export function ProductsTab({ businessId, website }: { businessId: string; websi
   const [url, setUrl] = useState(website ?? "");
   const [msg, setMsg] = useState<string | null>(null);
   const [limit, setLimit] = useState(48);
+  const [loadErr, setLoadErr] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const load = useCallback(async () => {
@@ -38,8 +40,12 @@ export function ProductsTab({ businessId, website }: { businessId: string; websi
     if (cat) p.set("category", cat);
     if (max) p.set("max", max);
     if (sale) p.set("sale", "1");
-    const r = await fetch(`/api/admin/products?${p}`);
-    if (r.ok) setD(await r.json());
+    try {
+      setD(await getJson<Resp>(`/api/admin/products?${p}`));
+      setLoadErr(null);
+    } catch (e) {
+      setLoadErr(e instanceof Error ? e.message : "שגיאה");
+    }
   }, [businessId, q, cat, max, sale, limit]);
 
   // חיפוש תוך כדי הקלדה (השהיה קצרה)
@@ -64,7 +70,7 @@ export function ProductsTab({ businessId, website }: { businessId: string; websi
     load();
   }
 
-  if (!d) return <div className="card"><p className="muted">טוען…</p></div>;
+  if (!d) return loadErr ? <LoadFail title="לא הצלחתי לטעון את המוצרים" msg={loadErr} onRetry={load} /> : <div className="card"><p className="muted">טוען…</p></div>;
   const st = d.status;
   const running = st.status === "running";
 

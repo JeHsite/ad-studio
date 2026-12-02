@@ -6,7 +6,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-if (process.env.DATABASE_URL) throw new Error("רק על מסד מקומי (PGLITE_DIR), לא על מסד אמיתי");
+if (process.env.DATABASE_URL && !/@(127\.0\.0\.1|localhost)[:/]/.test(process.env.DATABASE_URL)) throw new Error("נתוני הדגמה רק על מסד מקומי (PGLITE_DIR או Postgres ב-localhost), לא על מסד אמיתי");
 
 async function main() {
   const dir = process.argv[2];
