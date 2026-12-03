@@ -25,7 +25,7 @@ function groups(): { title: string; note?: string; items: Item[] }[] {
       title: "1. בסיס: חובה לפני שמחברים לקוח אמיתי",
       items: [
         { env: "ANTHROPIC_API_KEY", what: "המוח של הסוכן (Claude)", where: { label: "console.anthropic.com", href: "https://console.anthropic.com/settings/keys" }, required: true },
-        { env: "ADMIN_PASSWORD", what: "הסיסמה לדשבורד (משתמש: admin)", required: true },
+        { env: "ADMIN_PASSWORD", what: "קוד ההקמה: נדרש רק כדי לפתוח את החשבון הראשון בהרשמה", required: true },
         { env: "DATABASE_URL", what: "מסד נתונים קבוע. בלעדיו הכל נמחק בכל פריסה", where: { label: "Supabase ← Connect ← Transaction pooler", href: "https://supabase.com/dashboard/projects" }, required: true },
         { env: "DB_SCHEMA", what: "רק בפרויקט Supabase משותף: האזור הנפרד של סער (saar). ראו docs/supabase-shared-project.sql", show: true },
         { env: "PUBLIC_BASE_URL", what: "הכתובת הקבועה של האתר, לקישורים לדף הלקוח ולקבצים", required: true, show: true },
@@ -59,11 +59,16 @@ function groups(): { title: string; note?: string; items: Item[] }[] {
       ],
     },
     {
-      title: "4. תמונות AI ותמלול הקלטות",
+      title: "4. פרסום לכל הרשתות (טיקטוק, יוטיוב, אינסטגרם, פייסבוק, לינקדאין, X ועוד)",
+      note: "שירות אחד שמחבר את כל הרשתות. אחרי שמגדירים, בכל כרטיס לקוח ← חיבורים יש כפתור חיבור לכל רשת, וסער מפרסם מפקודה בצ׳אט.",
+      items: [{ env: "ZERNIO_API_KEY", what: "Zernio (לשעבר Late): פרסום ותזמון פוסטים וסרטונים", where: { label: "zernio.com ← API keys", href: "https://zernio.com" }, required: true }],
+    },
+    {
+      title: "5. תמונות AI ותמלול הקלטות",
       items: [{ env: "FAL_KEY", what: "fal.ai: תמונות מוצר בסצנה, תמלול הקלטות, מוזיקה לסרטונים וקטעי וידאו ב-AI", where: { label: "fal.ai ← Keys", href: "https://fal.ai/dashboard/keys" }, required: true }],
     },
     {
-      title: "5. עורך הווידאו",
+      title: "6. עורך הווידאו",
       note: "בלי המפתח הזה הסרטונים יוצאים בלי קריינות (כל השאר עובד).",
       items: [
         { env: "ELEVENLABS_API_KEY", what: "קריינות בעברית (מודל eleven_v3)", where: { label: "elevenlabs.io ← API keys", href: "https://elevenlabs.io/app/settings/api-keys" } },
@@ -73,7 +78,15 @@ function groups(): { title: string; note?: string; items: Item[] }[] {
       ],
     },
     {
-      title: "6. פרטי הסוכנות (מופיעים במדיניות הפרטיות ובדוחות)",
+      title: "7. מייל (״שכחתי סיסמה״ והזמנות לצוות)",
+      note: "בלי זה איפוס סיסמה עובד דרך קישור שמנהל מעתיק מדף הצוות.",
+      items: [
+        { env: "RESEND_API_KEY", what: "שליחת מיילים", where: { label: "resend.com ← API Keys", href: "https://resend.com/api-keys" } },
+        { env: "EMAIL_FROM", what: "כתובת השולח, למשל ENH <no-reply@הדומיין-שלך>", show: true },
+      ],
+    },
+    {
+      title: "8. פרטי הסוכנות (מופיעים במדיניות הפרטיות ובדוחות)",
       items: [
         { env: "AGENCY_NAME", what: "שם העסק שלך", required: true, show: true },
         { env: "AGENCY_EMAIL", what: "מייל לפניות פרטיות ומחיקת מידע", required: true, show: true },
