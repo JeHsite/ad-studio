@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { actorFrom, audit } from "@/lib/audit";
-import type { Aspect, FontFamily, Overlay, Template } from "@/lib/compose-core";
+import { normalizePlacement, type Aspect, type FontFamily, type LogoPlacement, type Overlay, type Template } from "@/lib/compose-core";
 import * as repo from "@/lib/db/repo";
-import { loadImageFrom, normalizeImage, renderAdPng } from "@/lib/render/server";
+import { businessLogo, loadImageFrom, normalizeImage, renderAdPng } from "@/lib/render/server";
 import { fetchBytes } from "@/lib/safeFetch";
 
 export const runtime = "nodejs";
@@ -14,6 +14,8 @@ export interface AdSpec {
   color: string;
   overlay: Overlay;
   image: { asset_id?: string; url?: string } | null;
+  /** מיקום הלוגו למודעה הזאת בלבד. בלי: לפי ההגדרה של העסק */
+  logo?: LogoPlacement;
 }
 
 /** המודעות של העסק + חומרים לעורך */
@@ -23,7 +25,12 @@ export async function GET(req: Request) {
   if (!b) return NextResponse.json({ error: "עסק לא נמצא" }, { status: 404 });
   const [ads, uploads] = await Promise.all([repo.listAssets(b.id, "ad"), repo.listAssets(b.id, "upload")]);
   return NextResponse.json({
-    brand: { name: b.name, color: b.profile.brand_color ?? "#7a4a24" },
+    brand: {
+      name: b.name,
+      color: b.profile.brand_color ?? "#7a4a24",
+      logo_asset_id: b.profile.logo_asset_id ?? null,
+      logo: normalizePlacement(b.profile.logo_placement),
+    },
     ads,
     images: uploads.filter((a) => a.mime.startsWith("image/")),
   });
@@ -47,7 +54,10 @@ export async function POST(req: Request) {
   } catch {
     return NextResponse.json({ error: "לא הצלחתי לטעון את התמונה" }, { status: 400 });
   }
-  const png = renderAdPng({ aspect: spec.aspect, template: spec.template, font: spec.font, color: spec.color, brand: b.name, overlay: spec.overlay, image });
+  // הלוגו של העסק, במיקום שנבחר למודעה הזאת (או ברירת המחדל של העסק)
+  const brandLogo = await businessLogo({ id: b.id, profile: { ...b.profile, logo_placement: { ...normalizePlacement(b.profile.logo_placement), show: true } } });
+  const placement = spec.logo ? normalizePlacement(spec.logo) : normalizePlacement(b.profile.logo_placement);
+  const png = renderAdPng({ aspect: spec.aspect, template: spec.template, font: spec.font, color: spec.color, brand: b.name, overlay: spec.overlay, image, logo: brandLogo?.logo ?? null, logoPlacement: placement });
   const id = await repo.saveAsset(b.id, "ad", "image/png", new Uint8Array(png), {
     headline: spec.overlay.headline,
     aspect: spec.aspect,

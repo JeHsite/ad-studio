@@ -24,6 +24,8 @@ export interface SiteAnalysis {
   themeColor?: string;
   ogImage?: string;
   logo?: string;
+  /** כל המועמדים ללוגו, לפי עדיפות */
+  logos?: string[];
   platform: string;
   tracking: TrackingAudit;
   contact: {

@@ -1,6 +1,6 @@
 import path from "node:path";
 import { createCanvas, GlobalFonts, loadImage, type Image } from "@napi-rs/canvas";
-import { drawAd, type Aspect, type FontFamily, type Overlay, type Template } from "../compose-core";
+import { drawAd, normalizePlacement, type Aspect, type FontFamily, type LogoPlacement, type Overlay, type Template } from "../compose-core";
 import { fetchBytes } from "../safeFetch";
 
 let fontsReady = false;
@@ -50,6 +50,24 @@ export interface RenderInput {
   brand: string;
   overlay: Overlay;
   image?: Image | null;
+  logo?: Image | null;
+  logoPlacement?: Partial<LogoPlacement> | null;
+}
+
+/** הלוגו של העסק והגדרות המיקום שלו, מוכן לציור. null: אין לוגו או שהוא כבוי */
+export async function businessLogo(b: { id: string; profile: { logo_asset_id?: string | null; logo_placement?: Partial<LogoPlacement> } }): Promise<{ logo: Image; logoPlacement: LogoPlacement } | null> {
+  const id = b.profile.logo_asset_id;
+  const placement = normalizePlacement(b.profile.logo_placement);
+  if (!id || !placement.show) return null;
+  try {
+    const { getAsset } = await import("../db/repo");
+    const a = await getAsset(id, b.id);
+    if (!a) return null;
+    return { logo: await loadImage(Buffer.from(a.data)), logoPlacement: placement };
+  } catch (e) {
+    console.error("logo load failed", b.id, e instanceof Error ? e.message : e);
+    return null;
+  }
 }
 
 /** מרנדר מודעה ל-PNG בשרת. אותו מנוע בדיוק כמו בסטודיו בדפדפן */
@@ -66,6 +84,8 @@ export function renderAdPng(input: RenderInput): Buffer {
       brand: input.brand,
       overlay: input.overlay,
       image: input.image ?? null,
+      logo: input.logo ?? null,
+      logoPlacement: input.logoPlacement ?? null,
     },
     (w, h) => createCanvas(w, h),
   );

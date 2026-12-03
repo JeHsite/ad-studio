@@ -1,6 +1,6 @@
 import * as repo from "@/lib/db/repo";
 import * as vrepo from "@/lib/db/video-repo";
-import { renderDeps } from "@/lib/video/pipeline";
+import { renderDeps, withLogo } from "@/lib/video/pipeline";
 import { renderSceneFrame } from "@/lib/video/render";
 
 export const runtime = "nodejs";
@@ -14,8 +14,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ pid: str
   const business = project ? await repo.getBusiness(project.business_id) : null;
   if (!project || !business) return new Response("not found", { status: 404 });
   try {
-    const deps = renderDeps(business);
-    if (business.profile.logo_asset_id) deps.brand.logo = (await repo.getAsset(business.profile.logo_asset_id, business.id))?.data ?? null;
+    const deps = await withLogo(business, renderDeps(business));
     const png = await renderSceneFrame(project.spec, scene, deps);
     return new Response(Buffer.from(png), { headers: { "content-type": "image/png", "cache-control": "no-store" } });
   } catch (e) {

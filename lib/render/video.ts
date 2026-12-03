@@ -3,7 +3,7 @@ import { accessSync, constants, copyFileSync, chmodSync, existsSync, readFileSyn
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createCanvas, loadImage, type Image } from "@napi-rs/canvas";
-import type { FontFamily, Overlay, Template } from "../compose-core";
+import type { FontFamily, LogoPlacement, Overlay, Template } from "../compose-core";
 import { renderAdPng } from "./server";
 
 /**
@@ -24,6 +24,8 @@ export interface ReelInput {
   brand: string;
   font?: FontFamily;
   secondsPerScene?: number;
+  logo?: Image | null;
+  logoPlacement?: Partial<LogoPlacement> | null;
 }
 
 const W = 720;
@@ -54,7 +56,7 @@ export async function renderReel(input: ReelInput): Promise<{ mp4: Buffer; poste
 
   // סצנות סטטיות ב-1080x1920 (אותו מנוע כמו במודעות)
   const stillsPng = input.scenes.map((s) =>
-    renderAdPng({ aspect: "9:16", template: s.template, font: input.font, color: input.color, brand: input.brand, overlay: s.overlay, image: s.image }),
+    renderAdPng({ aspect: "9:16", template: s.template, font: input.font, color: input.color, brand: input.brand, overlay: s.overlay, image: s.image, logo: input.logo, logoPlacement: input.logoPlacement }),
   );
   const stills = await Promise.all(stillsPng.map((b) => loadImage(b)));
 

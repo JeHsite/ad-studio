@@ -1,9 +1,10 @@
 "use client";
 
 import { getJson } from "../_brand/load";
+import { uploadFile } from "./[id]/VideoTab";
 import Link from "next/link";
 import { BRAND } from "@/lib/brand";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Business } from "@/lib/db/repo";
 
 interface Status {
@@ -17,6 +18,9 @@ export function BusinessList({ agentName, status }: { agentName: string; status:
   const [usage, setUsage] = useState<Record<string, number>>({});
   const [attention, setAttention] = useState<{ business_id: string; business: string; kind: string; text: string; at: string }[]>([]);
   const [form, setForm] = useState({ name: "", phone: "", website: "" });
+  const [logo, setLogo] = useState<File | null>(null);
+  const [creating, setCreating] = useState<string | null>(null);
+  const logoUrl = useMemo(() => (logo ? URL.createObjectURL(logo) : null), [logo]);
   const [q, setQ] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -44,7 +48,19 @@ export function BusinessList({ agentName, status }: { agentName: string; status:
     });
     const data = await res.json();
     if (!res.ok) return setError(data.error);
+    if (logo) {
+      // הלוגו נשמר לעסק החדש, ומעכשיו נכנס לכל תמונה שנוצרת לו
+      try {
+        setCreating("מעלה את הלוגו…");
+        const assetId = await uploadFile(data.id, logo);
+        await getJson(`/api/admin/businesses/${data.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ profile: { logo_asset_id: assetId } }) });
+      } catch (e) {
+        setError(`הלקוח נוסף, אבל הלוגו לא עלה: ${e instanceof Error ? e.message : ""}. אפשר להעלות שוב בתיק העסק.`);
+      }
+      setCreating(null);
+    }
     setForm({ name: "", phone: "", website: "" });
+    setLogo(null);
     load();
   }
 
@@ -112,9 +128,23 @@ export function BusinessList({ agentName, status }: { agentName: string; status:
             <input type="text" dir="ltr" placeholder="example.co.il" value={form.website} onChange={(e) => setForm({ ...form, website: e.target.value })} />
           </div>
           <div>
-            <button type="submit">הוסף לקוח</button>
+            <label className="f">לוגו (אופציונלי)</label>
+            <label className="btn-file ghost logo-pick">
+              <input type="file" accept="image/*" hidden onChange={(e) => setLogo(e.target.files?.[0] ?? null)} aria-label="לוגו של העסק" />
+              {logo ? (
+                <>
+                  <img src={logoUrl ?? ""} alt="" /> {logo.name.length > 18 ? `${logo.name.slice(0, 16)}…` : logo.name}
+                </>
+              ) : (
+                "⬆ בחירת קובץ"
+              )}
+            </label>
+          </div>
+          <div>
+            <button type="submit" disabled={!!creating}>{creating ?? "הוסף לקוח"}</button>
           </div>
         </form>
+        <p className="small muted" style={{ margin: "8px 0 0" }}>הלוגו ייכנס לכל מודעה, פוסט וסרטון. בלי קובץ ננסה להביא אותו מהאתר. מיקום וגודל משנים בתיק העסק ← לוגו.</p>
         {error && <div className="err">{error}</div>}
       </div>
 

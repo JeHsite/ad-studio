@@ -27,6 +27,88 @@ export interface Overlay {
   badge: string;
 }
 
+/** איפה הלוגו של העסק יושב: פינות/מרכז למעלה ולמטה, או מיקום חופשי (גרירה) */
+export type LogoPos = "tr" | "tc" | "tl" | "br" | "bc" | "bl";
+export interface LogoPlacement {
+  /** false: בלי לוגו בכלל */
+  show: boolean;
+  pos: LogoPos;
+  /** רוחב הלוגו באחוזים מרוחב התמונה (5-40) */
+  size: number;
+  /** רקע לבן מעוגל מאחורי הלוגו, ללוגו כהה על תמונה כהה */
+  plate: boolean;
+  /** מיקום חופשי אחרי גרירה: מרכז הלוגו כחלק מהרוחב/הגובה (0-1). גובר על pos */
+  x?: number;
+  y?: number;
+}
+export const DEFAULT_LOGO: LogoPlacement = { show: true, pos: "tl", size: 16, plate: false };
+export const LOGO_POSITIONS: { id: LogoPos; label: string }[] = [
+  { id: "tr", label: "למעלה מימין" },
+  { id: "tc", label: "למעלה במרכז" },
+  { id: "tl", label: "למעלה משמאל" },
+  { id: "br", label: "למטה מימין" },
+  { id: "bc", label: "למטה במרכז" },
+  { id: "bl", label: "למטה משמאל" },
+];
+
+export function normalizePlacement(p?: Partial<LogoPlacement> | null): LogoPlacement {
+  const pos = LOGO_POSITIONS.some((x) => x.id === p?.pos) ? (p!.pos as LogoPos) : DEFAULT_LOGO.pos;
+  const size = Math.min(40, Math.max(5, Number(p?.size) || DEFAULT_LOGO.size));
+  const free = typeof p?.x === "number" && typeof p?.y === "number" && isFinite(p.x) && isFinite(p.y);
+  return {
+    show: p?.show !== false,
+    pos,
+    size,
+    plate: !!p?.plate,
+    ...(free ? { x: Math.min(1, Math.max(0, p!.x!)), y: Math.min(1, Math.max(0, p!.y!)) } : {}),
+  };
+}
+
+/** המלבן שהלוגו תופס (בפיקסלים של התמונה): לציור ולגרירה בעורך */
+export function logoBox(logo: AnyImage, w: number, h: number, p: LogoPlacement, safe = { top: h * 0.05, bottom: h * 0.05 }, pad = w / 15) {
+  const maxW = (w * p.size) / 100;
+  const s = Math.min(maxW / nw(logo), (maxW * 0.8) / nh(logo));
+  const lw = nw(logo) * s;
+  const lh = nh(logo) * s;
+  let cx: number;
+  let cy: number;
+  if (p.x !== undefined && p.y !== undefined) {
+    cx = p.x * w;
+    cy = p.y * h;
+  } else {
+    const hz = p.pos[1];
+    const vt = p.pos[0];
+    cx = hz === "l" ? pad + lw / 2 : hz === "r" ? w - pad - lw / 2 : w / 2;
+    cy = vt === "t" ? safe.top + lh / 2 : h - safe.bottom - lh / 2;
+  }
+  // לא יוצא מהתמונה
+  const m = p.plate ? lw * 0.14 : 8;
+  cx = Math.min(w - lw / 2 - m, Math.max(lw / 2 + m, cx));
+  cy = Math.min(h - lh / 2 - m, Math.max(lh / 2 + m, cy));
+  return { x: cx - lw / 2, y: cy - lh / 2, w: lw, h: lh };
+}
+
+export function drawLogo(ctx: Ctx, logo: AnyImage, w: number, h: number, p: LogoPlacement, safe?: { top: number; bottom: number }, pad?: number) {
+  const b = logoBox(logo, w, h, p, safe, pad);
+  ctx.save();
+  if (p.plate) {
+    const m = Math.max(10, b.w * 0.12);
+    ctx.fillStyle = "rgba(255,255,255,0.95)";
+    ctx.shadowColor = "rgba(0,0,0,0.18)";
+    ctx.shadowBlur = 18;
+    roundRect(ctx, b.x - m, b.y - m, b.w + m * 2, b.h + m * 2, Math.min(28, m * 1.4));
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  } else {
+    // צל עדין: הלוגו נקרא גם על תמונה עמוסה
+    ctx.shadowColor = "rgba(0,0,0,0.35)";
+    ctx.shadowBlur = 12;
+  }
+  ctx.drawImage(logo, b.x, b.y, b.w, b.h);
+  ctx.restore();
+  return b;
+}
+
 export interface ComposeOptions {
   aspect: Aspect;
   template: Template;
@@ -37,6 +119,9 @@ export interface ComposeOptions {
   image: AnyImage | null;
   /** מסמן על המסך את האזורים שהממשק של אינסטגרם/טיקטוק מסתיר */
   showSafeZones?: boolean;
+  /** הלוגו של העסק. כשהוא מוצג, הוא מחליף את שם המותג הכתוב */
+  logo?: AnyImage | null;
+  logoPlacement?: Partial<LogoPlacement> | null;
 }
 
 export function drawCover(ctx: Ctx, img: AnyImage, w: number, h: number) {
@@ -178,6 +263,11 @@ export function isDark(hex: string) {
   return (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255 < 0.45;
 }
 
+/** אזורים שממשק הסטורי/פיד מכסה (למעלה ולמטה) */
+export function safeZones(aspect: Aspect): { top: number; bottom: number } {
+  return aspect === "9:16" ? { top: 250, bottom: 340 } : { top: 64, bottom: 64 };
+}
+
 export function drawAd(canvas: AnyCanvas, o: ComposeOptions, makeCanvas: CanvasFactory) {
   const { w, h } = ASPECTS[o.aspect];
   canvas.width = w;
@@ -190,8 +280,7 @@ export function drawAd(canvas: AnyCanvas, o: ComposeOptions, makeCanvas: CanvasF
   const right = w - pad;
   const tall = o.aspect === "9:16";
   // אזורים שממשק הסטורי מכסה
-  const safeTop = tall ? 250 : 64;
-  const safeBottom = tall ? 340 : 64;
+  const { top: safeTop, bottom: safeBottom } = safeZones(o.aspect);
 
   const headSize = o.aspect === "1:1" ? 80 : 92;
   const subSize = o.aspect === "1:1" ? 40 : 44;
@@ -325,7 +414,9 @@ export function drawAd(canvas: AnyCanvas, o: ComposeOptions, makeCanvas: CanvasF
       pill(ctx, o.overlay.badge, w / 2, y, { bg: light ? o.color : "rgba(255,255,255,0.94)", fg: light ? onColor(o.color) : ink, size: 30, align: "center", font: UI });
     } else pill(ctx, o.overlay.badge, right, safeTop, { bg: badgeBg, fg: badgeFg, size: 30, align: "right", font: UI });
   }
-  if (o.brand) {
+  const lp = o.logo ? normalizePlacement(o.logoPlacement) : null;
+  const withLogo = !!(o.logo && lp?.show);
+  if (o.brand && !withLogo) {
     ctx.font = `700 34px ${F}`;
     ctx.textBaseline = "top";
     const brandLight = o.template === "minimal" ? light : topLight;
@@ -345,6 +436,8 @@ export function drawAd(canvas: AnyCanvas, o: ComposeOptions, makeCanvas: CanvasF
     }
     ctx.shadowBlur = 0;
   }
+
+  if (withLogo) drawLogo(ctx, o.logo!, w, h, lp!, { top: safeTop, bottom: safeBottom });
 
   if (o.showSafeZones && tall) {
     ctx.fillStyle = "rgba(255,0,80,0.18)";

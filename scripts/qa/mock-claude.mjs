@@ -34,6 +34,8 @@ createServer((req, res) => {
         { angle: "מחיר", headline: "2 ב-40 בשישי", cta: "להזמנה", template: "gradient" },
         { angle: "תועלת", headline: "טרי מהתנור בבוקר", template: "card" },
         { angle: "דחיפות", headline: "רק עד שישי בצהריים", template: "minimal" } ] });
+    } else if (/לוגו/.test(ask)) {
+      out = tool("logo_settings", { pos: "br", size: 22 });
     } else if (/תפרסם/.test(ask)) {
       out = tool("draft_post", { text: "סוף שבוע מתוק במאפייה 🍞", platforms: ["facebook", "linkedin"] });
     } else if (/תסרוק/.test(ask)) {

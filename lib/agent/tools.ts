@@ -278,6 +278,27 @@ export function makeTools(ctx: ToolContext) {
       },
     }),
 
+    betaZodTool({
+      name: "logo_settings",
+      description:
+        "הלוגו של העסק נכנס אוטומטית לכל מודעה, פוסט וסרטון. כאן משנים לכולם: show=false מוריד את הלוגו, pos מזיז (tr/tc/tl = למעלה ימין/מרכז/שמאל, br/bc/bl = למטה), size באחוזים מרוחב התמונה (5-40, רגיל 16), plate=true רקע לבן מאחורי לוגו כהה.",
+      inputSchema: z.object({
+        show: z.boolean().optional(),
+        pos: z.enum(["tr", "tc", "tl", "br", "bc", "bl"]).optional(),
+        size: z.number().min(5).max(40).optional(),
+        plate: z.boolean().optional(),
+      }),
+      run: async (patch) => {
+        const { normalizePlacement } = await import("../compose-core");
+        const cur = normalizePlacement(b().profile.logo_placement);
+        const next = normalizePlacement({ ...cur, ...patch, ...(patch.pos ? { x: undefined, y: undefined } : {}) });
+        await repo.updateProfile(b().id, { logo_placement: next });
+        await refresh();
+        const hasLogo = !!b().profile.logo_asset_id;
+        return `${hasLogo ? "" : "שים לב: לעסק עוד אין לוגו. בקש מבעל העסק לשלוח אותו (או מעלים בדשבורד ← תיק עסק ← לוגו). "}עודכן: ${next.show ? `לוגו ${next.pos}, ${next.size}%${next.plate ? ", עם רקע לבן" : ""}` : "בלי לוגו"}. חל על כל מה שנוצר מעכשיו.`;
+      },
+    }),
+
     // ---------- קריאייטיב ----------
     betaZodTool({
       name: "create_ad_image",

@@ -53,9 +53,15 @@ export function renderDeps(business: repo.Business): RenderDeps {
   };
 }
 
-async function withLogo(business: repo.Business, deps: RenderDeps) {
+export async function withLogo(business: repo.Business, deps: RenderDeps) {
   const id = business.profile.logo_asset_id;
-  if (id) deps.brand.logo = (await repo.getAsset(id, business.id))?.data ?? null;
+  const { normalizePlacement } = await import("../compose-core");
+  const placement = normalizePlacement(business.profile.logo_placement);
+  // הלוגו כבוי לעסק: לא בפינה ולא בכרטיס הסיום
+  if (id && placement.show) {
+    deps.brand.logo = (await repo.getAsset(id, business.id))?.data ?? null;
+    deps.brand.logoPlacement = placement;
+  }
   return deps;
 }
 

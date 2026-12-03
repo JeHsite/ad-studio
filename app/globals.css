@@ -773,3 +773,28 @@ tr.rowlink:hover td { background: var(--soft); }
 .hub-go { margin-top: auto; padding-top: 6px; font-size: 12px; font-weight: 700; color: var(--gold); }
 .hub-item.off { opacity: .45; pointer-events: none; }
 @media (max-width: 600px) { .hub-grid { grid-template-columns: 1fr 1fr; } .hub-item { min-height: 118px; padding: 12px; } .hub-client { width: 100%; } .hub-client select { flex: 1; min-width: 0; } }
+
+/* ----- לוגו העסק: כרטיס בתיק העסק + כלי בעורך ----- */
+.btn-file.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line-strong); }
+.logo-pick { width: 100%; justify-content: center; min-height: 42px; }
+.logo-pick img { width: 26px; height: 26px; object-fit: contain; border-radius: 6px; background: #fff; }
+.logo-grid { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 20px; align-items: start; }
+.logo-canvas { display: block; width: 100%; height: auto; max-height: 440px; object-fit: contain; border-radius: 12px; border: 1px solid var(--line); background: var(--soft); user-select: none; }
+.logo-canvas.a9x16 { max-width: 248px; }
+.logo-thumb { width: 52px; height: 52px; object-fit: contain; border-radius: 10px; border: 1px solid var(--line); background: #fff; padding: 4px; }
+.logo-ctl fieldset { border: 0; padding: 0; margin: 8px 0 0; min-width: 0; }
+.logo-ctl fieldset:disabled { opacity: .45; }
+.logo-pos { display: grid; grid-template-columns: repeat(3, 44px); gap: 6px; }
+.logo-pos button { width: 44px; height: 36px; padding: 0; border-radius: 8px; background: var(--bg) !important; border: 1px solid var(--line-strong) !important; position: relative; }
+.logo-pos button.on { border-color: var(--accent) !important; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
+.logo-pos .dot { position: absolute; width: 12px; height: 9px; border-radius: 2px; background: var(--muted); }
+.logo-pos button.on .dot { background: var(--accent); }
+.logo-pos .dot.tl, .logo-pos .dot.bl { left: 6px; }
+.logo-pos .dot.tr, .logo-pos .dot.br { right: 6px; }
+.logo-pos .dot.tc, .logo-pos .dot.bc { left: calc(50% - 6px); }
+.logo-pos .dot.tl, .logo-pos .dot.tc, .logo-pos .dot.tr { top: 6px; }
+.logo-pos .dot.bl, .logo-pos .dot.bc, .logo-pos .dot.br { bottom: 6px; }
+.logo-size { margin-top: 12px; }
+.logo-size input[type="range"] { width: 100%; padding: 0; border: 0; background: transparent; accent-color: var(--accent); }
+button.ghost.on { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+@media (max-width: 700px) { .logo-grid { grid-template-columns: minmax(0, 1fr); } .logo-canvas { max-height: 380px; margin: 0 auto; } }

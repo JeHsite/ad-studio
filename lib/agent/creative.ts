@@ -1,7 +1,7 @@
 import type { Aspect, Template } from "../compose-core";
 import * as repo from "../db/repo";
 import { generateImage } from "../fal";
-import { loadImageFrom, renderAdPng } from "../render/server";
+import { businessLogo, loadImageFrom, renderAdPng } from "../render/server";
 
 export interface AdRequest {
   headline: string;
@@ -59,6 +59,7 @@ export async function buildAd(business: repo.Business, req: AdRequest): Promise<
     brand: business.name,
     overlay: { headline: req.headline, subline: req.subline ?? "", cta: req.cta ?? "", badge: req.badge ?? "" },
     image: base ? await loadImageFrom(base) : null,
+    ...(await businessLogo(business)),
   });
   await repo.logActivity(business.id, "ad");
   const assetId = await repo.saveAsset(business.id, "ad", "image/png", new Uint8Array(png), {
@@ -105,7 +106,8 @@ export async function buildReel(business: repo.Business, req: ReelRequest): Prom
       overlay: { headline: s.headline, subline: s.subline ?? "", cta: last ? req.cta : "", badge: last ? req.badge ?? "" : "" },
     });
   }
-  const { mp4, poster, seconds } = await renderReel({ scenes, color: business.profile.brand_color ?? "#1f3a33", brand: business.name, font: req.font });
+  const { businessLogo } = await import("../render/server");
+  const { mp4, poster, seconds } = await renderReel({ scenes, color: business.profile.brand_color ?? "#1f3a33", brand: business.name, font: req.font, ...(await businessLogo(business)) });
   await repo.logActivity(business.id, "video");
   const posterAssetId = await repo.saveAsset(business.id, "poster", "image/png", new Uint8Array(poster), {});
   const videoAssetId = await repo.saveAsset(business.id, "video", "video/mp4", new Uint8Array(mp4), { seconds, scenes: n, poster_asset_id: posterAssetId, headline: req.scenes[0]?.headline });

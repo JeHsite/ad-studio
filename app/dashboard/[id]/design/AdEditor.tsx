@@ -3,18 +3,20 @@
 import { getJson, LoadFail } from "../../../_brand/load";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ASPECTS, type Aspect, type FontFamily, type Template } from "@/lib/compose-core";
+import { ASPECTS, DEFAULT_LOGO, normalizePlacement, type Aspect, type ComposeOptions, type FontFamily, type LogoPlacement, type Template } from "@/lib/compose-core";
 import { drawAd, ensureFonts } from "@/lib/compose";
 import type { AssetInfo } from "@/lib/db/repo";
 import type { CatalogProduct } from "@/lib/catalog";
 import type { AdSpec } from "@/app/api/admin/ads/route";
 import { uploadFile } from "../VideoTab";
+import { loadLogo, LogoControls, useLogoDrag } from "../LogoKit";
 
-type Tool = "template" | "image" | "text" | "style" | "saar";
+type Tool = "template" | "image" | "text" | "logo" | "style" | "saar";
 const TOOLS: { id: Tool; icon: string; label: string }[] = [
   { id: "image", icon: "🖼️", label: "תמונה" },
   { id: "text", icon: "🔤", label: "טקסט" },
   { id: "template", icon: "🧩", label: "תבנית" },
+  { id: "logo", icon: "🏷️", label: "לוגו" },
   { id: "style", icon: "🎨", label: "צבע" },
   { id: "saar", icon: "✨", label: "סער" },
 ];
@@ -36,11 +38,19 @@ function loadSrc(src: string): Promise<HTMLImageElement> {
 }
 const imgSrc = (i: AdSpec["image"]) => (i?.asset_id ? `/api/files/${i.asset_id}` : i?.url ?? null);
 
+type Brand = { name: string; color: string; logo_asset_id?: string | null; logo?: LogoPlacement };
+/** מה שהמנוע מקבל: המפרט של המודעה + הלוגו של העסק במיקום של המודעה (או ברירת המחדל של העסק) */
+function composeOpts(spec: AdSpec, brand: Brand, img: HTMLImageElement | null, logo: HTMLImageElement | null, showSafeZones = false): ComposeOptions {
+  const { logo: placement, ...rest } = spec;
+  return { ...rest, brand: brand.name, image: img, showSafeZones, logo, logoPlacement: placement ?? brand.logo ?? DEFAULT_LOGO };
+}
+
 export function AdEditor({ businessId, fromAsset, startImage, startHeadline, startAspect, startTemplate, startTool }: { businessId: string; fromAsset?: string; startImage?: string; startHeadline?: string; startAspect?: string; startTemplate?: string; startTool?: string }) {
   const presetAspect = (startAspect && startAspect in ASPECTS ? startAspect : "4:5") as Aspect;
   const presetTemplate = (TEMPLATES.some((t) => t.id === startTemplate) ? startTemplate : "gradient") as Template;
   const [spec, setSpec] = useState<AdSpec | null>(null);
-  const [brand, setBrand] = useState({ name: "", color: "#7a4a24" });
+  const [brand, setBrand] = useState<Brand>({ name: "", color: "#7a4a24" });
+  const [logoImg, setLogoImg] = useState<HTMLImageElement | null>(null);
   const [images, setImages] = useState<AssetInfo[]>([]);
   const [tool, setTool] = useState<Tool>("image");
   const [img, setImg] = useState<HTMLImageElement | null>(null);
@@ -58,7 +68,7 @@ export function AdEditor({ businessId, fromAsset, startImage, startHeadline, sta
 
   // טעינה: מודעה קיימת לעריכה, או התחלה חדשה עם צבע המותג
   useEffect(() => {
-    getJson<{ brand: { name: string; color: string }; ads: AssetInfo[]; images: AssetInfo[] }>(`/api/admin/ads?business_id=${businessId}`)
+    getJson<{ brand: Brand; ads: AssetInfo[]; images: AssetInfo[] }>(`/api/admin/ads?business_id=${businessId}`)
       .catch((e: Error) => {
         setBootErr(e.message);
         return null;
@@ -66,6 +76,7 @@ export function AdEditor({ businessId, fromAsset, startImage, startHeadline, sta
       .then((d) => {
         if (!d) return;
         setBrand(d.brand);
+        loadLogo(d.brand.logo_asset_id).then(setLogoImg);
         setImages(d.images);
         const existing = fromAsset ? (d.ads.find((a) => a.id === fromAsset)?.meta.editor as AdSpec | undefined) : undefined;
         setSpec(
@@ -76,6 +87,7 @@ export function AdEditor({ businessId, fromAsset, startImage, startHeadline, sta
             color: d.brand.color,
             overlay: { headline: startHeadline ?? "", subline: "", cta: "להזמנה", badge: "" },
             image: startImage ? { url: startImage } : startTool === "catalog" ? null : d.images[0] ? { asset_id: d.images[0].id } : null,
+            logo: normalizePlacement(d.brand.logo),
           },
         );
       });
@@ -139,12 +151,24 @@ export function AdEditor({ businessId, fromAsset, startImage, startHeadline, sta
     if (!spec || !canvas.current) return;
     let live = true;
     ensureFonts(spec.font).finally(() => {
-      if (live && canvas.current) drawAd(canvas.current, { ...spec, brand: brand.name, image: img, showSafeZones: safe });
+      if (live && canvas.current) drawAd(canvas.current, composeOpts(spec, brand, img, logoImg, safe));
     });
     return () => {
       live = false;
     };
-  }, [spec, img, brand.name, safe]);
+  }, [spec, img, brand, logoImg, safe]);
+
+  // גרירת הלוגו על התמונה
+  const placement = normalizePlacement(spec?.logo ?? brand.logo);
+  const drag = useLogoDrag(
+    canvas,
+    { logo: logoImg, placement, aspect: spec?.aspect ?? "4:5" },
+    () => {
+      update((s) => (s.logo = placement));
+      setTool("logo");
+    },
+    (x, y) => setSpec((cur) => (cur ? { ...cur, logo: { ...normalizePlacement(cur.logo ?? brand.logo), x, y } } : cur)),
+  );
 
   // חיפוש בקטלוג
   useEffect(() => {
@@ -177,7 +201,7 @@ export function AdEditor({ businessId, fromAsset, startImage, startHeadline, sta
   function download() {
     if (!canvas.current || !spec) return;
     // מורידים בלי סימוני האזורים המוסתרים. הכל בתוך הלחיצה עצמה, אחרת הדפדפן מתעלם משם הקובץ
-    drawAd(canvas.current, { ...spec, brand: brand.name, image: img, showSafeZones: false });
+    drawAd(canvas.current, composeOpts(spec, brand, img, logoImg, false));
     const a = document.createElement("a");
     a.href = canvas.current.toDataURL("image/png");
     // שם באנגלית: חלק מהדפדפנים מתעלמים משם קובץ בעברית ושומרים "download" בלי סיומת
@@ -186,7 +210,7 @@ export function AdEditor({ businessId, fromAsset, startImage, startHeadline, sta
     document.body.appendChild(a);
     a.click();
     a.remove();
-    if (safe) drawAd(canvas.current, { ...spec, brand: brand.name, image: img, showSafeZones: true });
+    if (safe) drawAd(canvas.current, composeOpts(spec, brand, img, logoImg, true));
   }
 
   async function publish() {
@@ -202,6 +226,23 @@ export function AdEditor({ businessId, fromAsset, startImage, startHeadline, sta
       const d = await fetch(`/api/admin/ads?business_id=${businessId}`).then((r) => r.json());
       setImages(d.images);
       update((s) => (s.image = { asset_id: id }));
+    } catch (e) {
+      setMsg({ text: e instanceof Error ? e.message : "ההעלאה נכשלה", bad: true });
+    }
+    setBusy(null);
+  }
+
+  async function uploadLogo(files: FileList | null) {
+    if (!files?.[0]) return;
+    try {
+      setBusy("מעלה לוגו…");
+      const id = await uploadFile(businessId, files[0]);
+      const p = normalizePlacement(brand.logo);
+      await getJson(`/api/admin/businesses/${businessId}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ profile: { logo_asset_id: id, logo_placement: p } }) });
+      setBrand((b) => ({ ...b, logo_asset_id: id, logo: p }));
+      setLogoImg(await loadLogo(id));
+      update((s) => (s.logo = p));
+      setMsg({ text: "✓ הלוגו נשמר לעסק ויופיע על כל תמונה" });
     } catch (e) {
       setMsg({ text: e instanceof Error ? e.message : "ההעלאה נכשלה", bad: true });
     }
@@ -323,9 +364,31 @@ export function AdEditor({ businessId, fromAsset, startImage, startHeadline, sta
               <h3>תבנית</h3>
               <div className="ed-templates">
                 {TEMPLATES.map((t) => (
-                  <TemplateThumb key={t.id} t={t.id} name={t.name} spec={spec} brand={brand.name} img={img} on={spec.template === t.id} onPick={() => update((s) => (s.template = t.id))} />
+                  <TemplateThumb key={t.id} t={t.id} name={t.name} spec={spec} brand={brand} img={img} logo={logoImg} on={spec.template === t.id} onPick={() => update((s) => (s.template = t.id))} />
                 ))}
               </div>
+            </>
+          )}
+
+          {tool === "logo" && (
+            <>
+              <h3>לוגו</h3>
+              {brand.logo_asset_id ? (
+                <>
+                  <LogoControls compact value={placement} onChange={(np) => update((s) => (s.logo = np))} />
+                  <p className="small muted" style={{ marginTop: 12 }}>
+                    השינוי כאן רק למודעה הזאת. ברירת המחדל לכל התמונות: <Link href={`/dashboard/${businessId}#logo`}>תיק עסק ← לוגו</Link>
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="small muted">לעסק עוד אין לוגו. מעלים פעם אחת, והוא נכנס לכל תמונה וסרטון.</p>
+                  <label className="btn-file sm">
+                    <input type="file" accept="image/*" hidden onChange={(e) => uploadLogo(e.target.files)} aria-label="העלאת לוגו" />
+                    ⬆ העלאת לוגו
+                  </label>
+                </>
+              )}
             </>
           )}
 
@@ -374,7 +437,7 @@ export function AdEditor({ businessId, fromAsset, startImage, startHeadline, sta
 
         <section className="ed-stage" aria-label="תצוגה">
           <div className={`ed-canvas a${spec.aspect.replace(":", "x")}`}>
-            <canvas ref={canvas} width={dims.w} height={dims.h} aria-label="תצוגה מקדימה של המודעה" />
+            <canvas ref={canvas} width={dims.w} height={dims.h} aria-label="תצוגה מקדימה של המודעה" style={{ cursor: drag.hover ? "grab" : undefined, touchAction: tool === "logo" && logoImg ? "none" : undefined }} {...drag.handlers} />
           </div>
           <div className="ed-status">
             {busy ? <><span className="spinner" /> {busy}</> : msg ? <span className={msg.bad ? "bad" : ""}>{msg.text}</span> : <span className="muted">{ASPECTS[spec.aspect].label} · {dims.w}×{dims.h}</span>}
@@ -395,11 +458,11 @@ export function AdEditor({ businessId, fromAsset, startImage, startHeadline, sta
 }
 
 /** תצוגה קטנה של תבנית עם התוכן הנוכחי */
-function TemplateThumb({ t, name, spec, brand, img, on, onPick }: { t: Template; name: string; spec: AdSpec; brand: string; img: HTMLImageElement | null; on: boolean; onPick: () => void }) {
+function TemplateThumb({ t, name, spec, brand, img, logo, on, onPick }: { t: Template; name: string; spec: AdSpec; brand: Brand; img: HTMLImageElement | null; logo: HTMLImageElement | null; on: boolean; onPick: () => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
-    if (ref.current) drawAd(ref.current, { ...spec, template: t, aspect: "4:5", brand, image: img });
-  }, [t, spec, brand, img]);
+    if (ref.current) drawAd(ref.current, composeOpts({ ...spec, template: t, aspect: "4:5" }, brand, img, logo));
+  }, [t, spec, brand, img, logo]);
   return (
     <button type="button" className={on ? "on" : ""} onClick={onPick}>
       <canvas ref={ref} width={1080} height={1350} />

@@ -162,12 +162,40 @@ async function shot(p, name) {
     assert((await p.locator(".dashbar-me").innerText()).length > 0, "שם המשתמש לא מוצג");
     await shot(p, "dashboard");
   });
-  await step("הוספת לקוח חדש", async () => {
+  // לוגו לבדיקה: מלבן אדום בולט, כדי לזהות אותו בפיקסלים
+  const LOGO = path.join(OUT, "qa-logo.png");
+  {
+    const { createCanvas } = require("@napi-rs/canvas");
+    const c = createCanvas(320, 160);
+    const g = c.getContext("2d");
+    g.fillStyle = "#ff1010";
+    g.fillRect(0, 0, 320, 160);
+    fs.writeFileSync(LOGO, c.toBuffer("image/png"));
+  }
+  const redAt = (sel, fx, fy) =>
+    p.evaluate(
+      ([sel, fx, fy]) => {
+        const c = document.querySelector(sel);
+        if (!c) return null;
+        const d = c.getContext("2d").getImageData(Math.round(c.width * fx), Math.round(c.height * fy), 1, 1).data;
+        return d[0] > 200 && d[1] < 80 && d[2] < 80;
+      },
+      [sel, fx, fy],
+    );
+  await step("הוספת לקוח חדש עם לוגו", async () => {
     const form = p.locator(".card", { hasText: "לקוח חדש" }).first();
-    await form.locator("input").nth(0).fill("בדיקת QA");
-    await form.locator("input").nth(1).fill("054-9990000");
+    await form.locator("input[type=text]").nth(0).fill("בדיקת QA");
+    await form.locator("input[type=text]").nth(1).fill("054-9990000");
+    await form.locator("input[type=file]").setInputFiles(LOGO);
+    await form.locator(".logo-pick img").waitFor({ timeout: 5000 });
     await form.locator("button[type=submit]").click();
-    await p.locator("a.bizcell", { hasText: "בדיקת QA" }).waitFor({ timeout: 10000 });
+    await p.locator("a.bizcell", { hasText: "בדיקת QA" }).waitFor({ timeout: 15000 });
+    await form.locator("button[type=submit]", { hasText: "הוסף לקוח" }).waitFor({ timeout: 15000 });
+    await p.locator("a.bizcell", { hasText: "בדיקת QA" }).click();
+    await p.waitForURL(/\/dashboard\/biz_/, { timeout: 10000 });
+    await p.locator(".tabs button", { hasText: "תיק עסק" }).click();
+    await p.locator(".logo-card .logo-thumb").waitFor({ timeout: 10000 });
+    await p.goto(B + "/dashboard", { waitUntil: "networkidle" });
   });
   await step("חיפוש לקוח ולחיצה על שורה", async () => {
     const s = p.locator("input[aria-label='חיפוש לקוח']");
@@ -193,6 +221,29 @@ async function shot(p, name) {
       await shot(p, `tab-${t}`);
     });
   }
+  await step("תיק עסק: לוגו (העלאה, מיקום, גודל, הסתרה, שמירה)", async () => {
+    await p.goto(`${B}/dashboard/${biz}#logo`, { waitUntil: "networkidle" });
+    await settle(p, 600);
+    const card = p.locator(".logo-card");
+    await card.waitFor({ timeout: 10000 });
+    const thumbs = await card.locator(".logo-thumb").count();
+    await card.locator("input[type=file]").setInputFiles(LOGO);
+    await card.locator("[role=status]", { hasText: "נשמר" }).waitFor({ timeout: 20000 });
+    await card.locator(".logo-thumb").waitFor({ timeout: 10000 });
+    await card.locator("button[aria-label='למטה מימין']").click();
+    await card.locator("input[type=range]").fill("30");
+    await wait(600);
+    // לוגו גדול בפינה הימנית התחתונה (התצוגה 4:5)
+    assert(await redAt(".logo-canvas", 0.8, 0.9), "הלוגו לא מופיע בפינה הימנית התחתונה");
+    await card.locator(".logo-ctl input[type=checkbox]").first().uncheck();
+    await wait(500);
+    assert(!(await redAt(".logo-canvas", 0.8, 0.9)), "הסתרת הלוגו לא עבדה");
+    await card.locator(".logo-ctl input[type=checkbox]").first().check();
+    await card.locator("button", { hasText: "שמירה לכל התמונות" }).click();
+    await card.locator("[role=status]", { hasText: "נשמר" }).waitFor({ timeout: 10000 });
+    await shot(p, "logo-card");
+    void thumbs;
+  });
   await step("פעולות מהירות בכותרת", async () => {
     await p.goto(`${B}/dashboard/${biz}`, { waitUntil: "networkidle" });
     for (const label of ["🔎 מוצרים", "🎬 סרטון"]) {
@@ -251,6 +302,12 @@ async function shot(p, name) {
     await chat("תכין 3 גרסאות למבצע של שישי", /✓|גרסה/);
     const imgs = await p.locator(".chat .bubble img").count();
     assert(imgs >= 3, `רק ${imgs} תמונות`);
+  });
+  await step("סער: פקודת לוגו משנה את ההגדרה לכל התמונות", async () => {
+    await chat("תזיז את הלוגו למטה מימין", /✓/);
+    const d = await p.evaluate((id) => fetch(`/api/admin/businesses/${id}`).then((r) => r.json()), biz);
+    const lp = d.business.profile.logo_placement;
+    assert(lp && lp.pos === "br" && lp.size === 22, `הגדרת הלוגו: ${JSON.stringify(lp)}`);
   });
   await step("סער: קמפיין עם הגרסאות + כפתור אישור", async () => {
     await chat("תעשה קמפיין מהגרסאות", null);
@@ -328,7 +385,7 @@ async function shot(p, name) {
     });
     assert(drawn, "הקנבס ריק");
   });
-  for (const t of ["תמונה", "טקסט", "תבנית", "צבע", "סער"]) {
+  for (const t of ["תמונה", "טקסט", "תבנית", "לוגו", "צבע", "סער"]) {
     await step(`עורך מודעות: כלי ${t}`, async () => {
       await p.locator(".ed-rail button", { hasText: t }).click();
       await wait(500);
@@ -348,6 +405,40 @@ async function shot(p, name) {
     await p.locator(".ed-swatches button").nth(2).click();
     await p.locator(".ed-top button[title*='ביטול']").click();
     await p.locator(".ed-top button", { hasText: "שמירה" }).click();
+    await p.locator(".ed-status", { hasText: "נשמר" }).waitFor({ timeout: 15000 });
+  });
+  await step("עורך מודעות: הלוגו של העסק (ברירת מחדל, שינוי למודעה, גרירה)", async () => {
+    await p.locator(".ed-rail button", { hasText: "לוגו" }).click();
+    await wait(800);
+    assert(await redAt(".ed-canvas canvas", 0.8, 0.9), "הלוגו לא במיקום ברירת המחדל של העסק");
+    await p.locator(".ed-panel button[aria-label='למעלה משמאל']").click();
+    await wait(500);
+    assert(!(await redAt(".ed-canvas canvas", 0.8, 0.9)), "הלוגו לא זז");
+    // גרירה: מהפינה השמאלית העליונה למרכז
+    const c = p.locator(".ed-canvas canvas");
+    const bb = await c.boundingBox();
+    const from = await p.evaluate(() => {
+      const c = document.querySelector(".ed-canvas canvas");
+      const ctx = c.getContext("2d");
+      for (let y = 0; y < c.height * 0.4; y += 8)
+        for (let x = 0; x < c.width * 0.5; x += 8) {
+          const d = ctx.getImageData(x, y, 1, 1).data;
+          if (d[0] > 200 && d[1] < 80 && d[2] < 80) return { fx: x / c.width, fy: y / c.height };
+        }
+      return null;
+    });
+    assert(from, "לא מצאתי את הלוגו לגרירה");
+    await p.mouse.move(bb.x + bb.width * (from.fx + 0.02), bb.y + bb.height * (from.fy + 0.02));
+    await p.mouse.down();
+    await p.mouse.move(bb.x + bb.width * 0.5, bb.y + bb.height * 0.5, { steps: 8 });
+    await p.mouse.up();
+    await wait(400);
+    assert(await redAt(".ed-canvas canvas", 0.5, 0.5), "הגרירה לא הזיזה את הלוגו למרכז");
+    await p.locator(".ed-panel .logo-ctl input[type=checkbox]").first().uncheck();
+    await wait(400);
+    assert(!(await redAt(".ed-canvas canvas", 0.5, 0.5)), "הסתרה במודעה לא עבדה");
+    await p.locator(".ed-panel .logo-ctl input[type=checkbox]").first().check();
+    await p.locator(".ed-top button", { hasText: /שמירה|נשמר/ }).click();
     await p.locator(".ed-status", { hasText: "נשמר" }).waitFor({ timeout: 15000 });
   });
   await step("עורך מודעות: תמונה מהקטלוג", async () => {

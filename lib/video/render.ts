@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { createCanvas, ImageData, loadImage, type Image, type SKRSContext2D } from "@napi-rs/canvas";
-import { drawCover, onColor, roundRect, wrap } from "../compose-core";
+import { drawCover, drawLogo, normalizePlacement, onColor, roundRect, wrap, type LogoPlacement } from "../compose-core";
 import { ffmpegPath } from "../render/video";
 import { ensureFonts } from "../render/server";
 import { ff, FrameReader, workDir } from "./media";
@@ -20,7 +20,16 @@ export interface LoadedAsset {
 
 export interface RenderDeps {
   loadAsset: (id: string) => Promise<LoadedAsset | null>;
-  brand: { name: string; color: string; logo?: Uint8Array | null };
+  brand: { name: string; color: string; logo?: Uint8Array | null; logoPlacement?: Partial<LogoPlacement> | null };
+}
+
+/** הלוגו על כל סצנה, באותו מיקום וגודל שהוגדרו לעסק (ברירת מחדל: פינה עליונה, קטן) */
+function cornerLogo(ctx: SKRSContext2D, logo: Image, W: number, H: number, aspect: string, placement?: Partial<LogoPlacement> | null) {
+  const p = normalizePlacement(placement ?? { size: 14 });
+  const tall = aspect === "9:16";
+  ctx.globalAlpha = 0.95;
+  drawLogo(ctx, logo, W, H, p, { top: H * (tall ? 0.06 : 0.04), bottom: H * (tall ? 0.2 : 0.06) }, W * 0.05);
+  ctx.globalAlpha = 1;
 }
 
 export interface RenderResult {
@@ -323,12 +332,7 @@ export async function renderVideo(spec: VideoSpec, deps: RenderDeps): Promise<Re
         await drawScene(prepared[cur], t, ctx);
       }
       // לוגו קטן בפינה (לא בכרטיס הסיום, שם הוא גדול)
-      if (logo && prepared[cur].p.scene.kind !== "end") {
-        const s = Math.min((W * 0.14) / logo.width, (W * 0.14) / logo.height);
-        ctx.globalAlpha = 0.92;
-        ctx.drawImage(logo, W * 0.05, H * (spec.aspect === "9:16" ? 0.06 : 0.04), logo.width * s, logo.height * s);
-        ctx.globalAlpha = 1;
-      }
+      if (logo && prepared[cur].p.scene.kind !== "end") cornerLogo(ctx, logo, W, H, spec.aspect, deps.brand.logoPlacement);
       const cap = captionAt(spec, placed, t);
       if (cap) drawCaption(ctx, spec, cap, W, H);
 
@@ -439,10 +443,7 @@ export async function renderSceneFrame(spec: VideoSpec, sceneIndex: number, deps
     drawImageMotion(ctx, await loadImage(Buffer.from(a.data)), sc.motion ?? "zoom_in", local / sc.duration, W, H);
   } else drawTitleBg(ctx, W, H, deps.brand.color, local);
   drawSceneText(ctx, spec, sc, 2, W, H, deps.brand.color);
-  if (logo) {
-    const s = Math.min((W * 0.14) / logo.width, (W * 0.14) / logo.height);
-    ctx.drawImage(logo, W * 0.05, H * (spec.aspect === "9:16" ? 0.06 : 0.04), logo.width * s, logo.height * s);
-  }
+  if (logo) cornerLogo(ctx, logo, W, H, spec.aspect, deps.brand.logoPlacement);
   const cap = spec.captions ? (sc.captions ?? [])[0]?.text : null;
   if (cap) drawCaption(ctx, spec, cap, W, H);
   return canvas.encode("png");

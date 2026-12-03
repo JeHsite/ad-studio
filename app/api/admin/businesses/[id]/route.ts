@@ -1,6 +1,7 @@
 import { actorFrom, audit, diff } from "@/lib/audit";
 import { NextResponse } from "next/server";
 import * as repo from "@/lib/db/repo";
+import { normalizePlacement } from "@/lib/compose-core";
 
 export const runtime = "nodejs";
 
@@ -34,6 +35,13 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   };
   const before = await repo.getBusiness(id);
   if (!before) return NextResponse.json({ error: "העסק לא נמצא" }, { status: 404 });
+  if (body.profile?.logo_placement) body.profile.logo_placement = normalizePlacement(body.profile.logo_placement);
+  if (body.profile?.logo_asset_id) {
+    // רק תמונה שבאמת שייכת לעסק הזה
+    const a = await repo.getAsset(body.profile.logo_asset_id, id);
+    if (!a || a.business_id !== id || !a.mime.startsWith("image/")) return NextResponse.json({ error: "קובץ הלוגו לא נמצא" }, { status: 400 });
+    if (a.kind !== "logo") await repo.setAssetKind(a.id, "logo");
+  }
   if (body.profile) await repo.updateProfile(id, body.profile);
   const b = await repo.updateBusiness(id, { name: body.name, owner_phones: body.owner_phones, meta: body.meta, settings: body.settings });
   const changed = {

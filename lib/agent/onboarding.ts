@@ -53,6 +53,30 @@ export function waStartLink(businessName?: string): string | null {
   return `https://wa.me/${num}?text=${encodeURIComponent(text)}`;
 }
 
+/**
+ * הלוגו מהאתר נשמר לעסק (PNG עד 800 פיקסלים), כדי שכבר המודעה הראשונה תצא עם לוגו.
+ * מדלגים על אייקונים קטנים מדי; לוגו שהועלה ידנית בינתיים לא נדרס.
+ */
+export async function importSiteLogo(businessId: string, urls: string[]): Promise<string | null> {
+  const { fetchBytes } = await import("../safeFetch");
+  const { createCanvas, loadImage } = await import("@napi-rs/canvas");
+  for (const url of urls.slice(0, 5)) {
+    try {
+      const { data } = await fetchBytes(url);
+      const img = await loadImage(Buffer.from(data));
+      if (Math.max(img.width, img.height) < 96) continue;
+      const scale = Math.min(1, 800 / Math.max(img.width, img.height));
+      const c = createCanvas(Math.round(img.width * scale), Math.round(img.height * scale));
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      const id = await repo.saveAsset(businessId, "logo", "image/png", new Uint8Array(c.toBuffer("image/png")), { source: "website", url });
+      return (await repo.setLogoIfMissing(businessId, id)) ? id : null;
+    } catch {
+      /* המועמד הבא */
+    }
+  }
+  return null;
+}
+
 /** רץ אחרי הוספת לקוח: סורק אתר ושולח הודעת פתיחה. כשל באחד לא מבטל את השני */
 export async function welcomeNewBusiness(b: repo.Business): Promise<{ scanned: boolean; welcomed: boolean }> {
   let scanned = false;
@@ -68,6 +92,7 @@ export async function welcomeNewBusiness(b: repo.Business): Promise<{ scanned: b
         website_scan_at: new Date().toISOString(),
       });
       scanned = true;
+      if (!b.profile.logo_asset_id) await importSiteLogo(b.id, s.logos ?? (s.logo ? [s.logo] : [])).catch((e) => console.error("logo import failed", b.id, e));
       // הקטלוג המלא: כאן כבר רצים ברקע (after), אז מחכים לו
       await crawlCatalog(b.id, s.url, { budgetMs: 200_000 }).catch((e) => console.error("welcome catalog failed", b.id, e));
     } catch (e) {

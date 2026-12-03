@@ -189,7 +189,8 @@ export async function analyzeSite(rawUrl: string): Promise<SiteAnalysis> {
     language: $("html").attr("lang") ?? meta("og:locale") ?? "",
     themeColor: meta("theme-color"),
     ogImage: absolutize(meta("og:image"), finalUrl),
-    logo: absolutize((org?.logo as string) ?? $('link[rel="apple-touch-icon"]').attr("href") ?? $('link[rel="icon"]').attr("href"), finalUrl),
+    logo: logoCandidates($, org, finalUrl)[0],
+    logos: logoCandidates($, org, finalUrl),
     platform: detectPlatform(html),
     tracking: auditTracking(html),
     contact,
@@ -203,4 +204,21 @@ export async function analyzeSite(rawUrl: string): Promise<SiteAnalysis> {
     priceRange: prices.length ? { min: Math.min(...prices), max: Math.max(...prices) } : undefined,
     text: visibleText($),
   };
+}
+
+/** איפה הלוגו של האתר: מהנתונים המובנים, מהתמונה בכותרת, ובסוף מהאייקון. לפי סדר עדיפות, בלי כפילויות */
+function logoCandidates($: cheerio.CheerioAPI, org: Record<string, unknown> | undefined, base: URL): string[] {
+  const fromOrg = org?.logo;
+  const orgUrl = typeof fromOrg === "string" ? fromOrg : fromOrg && typeof fromOrg === "object" ? ((fromOrg as { url?: string }).url ?? (fromOrg as { contentUrl?: string }).contentUrl) : undefined;
+  const imgs = $('header img, .logo img, #logo img, img[class*="logo" i], img[id*="logo" i], img[alt*="logo" i], img[src*="logo" i]')
+    .map((_, el) => $(el).attr("src") ?? $(el).attr("data-src"))
+    .get()
+    .slice(0, 4);
+  const raw = [orgUrl, ...imgs, $('link[rel="apple-touch-icon"]').attr("href"), $('link[rel="icon"][sizes]').attr("href")];
+  const out: string[] = [];
+  for (const r of raw) {
+    const u = absolutize(r, base);
+    if (u && !out.includes(u) && !u.startsWith("data:")) out.push(u);
+  }
+  return out;
 }

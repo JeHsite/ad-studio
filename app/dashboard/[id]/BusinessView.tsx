@@ -9,6 +9,7 @@ import type { AuditEntry } from "@/lib/audit";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AssetInfo, Business, Campaign, ChatMessage, Lead, PendingAction, ScheduledPost, Task } from "@/lib/db/repo";
+import { LogoCard } from "./LogoKit";
 
 interface Data {
   business: Business;
@@ -58,7 +59,7 @@ function waText(text: string): React.ReactNode[] {
 
 const fmt = (iso: string) => new Date(iso).toLocaleString("he-IL", { dateStyle: "short", timeStyle: "short" });
 
-const HASH_TABS: Record<string, Tab> = { video: "יצירה", create: "יצירה", products: "מוצרים", connections: "חיבורים", leads: "לידים", campaigns: "קמפיינים", approvals: "אישורים", log: "יומן", chat: "שיחה" };
+const HASH_TABS: Record<string, Tab> = { logo: "תיק עסק", file: "תיק עסק", video: "יצירה", create: "יצירה", products: "מוצרים", connections: "חיבורים", leads: "לידים", campaigns: "קמפיינים", approvals: "אישורים", log: "יומן", chat: "שיחה" };
 const tabFromHash = (h: string): Tab | null => HASH_TABS[h.replace(/^#/, "")] ?? null;
 
 export function BusinessView({ id, agentName }: { id: string; agentName: string }) {
@@ -173,7 +174,7 @@ export function BusinessView({ id, agentName }: { id: string; agentName: string 
       </div>
 
       {tab === "שיחה" && <Chat data={data} agentName={agentName} onUpdate={(messages) => { setData({ ...data, messages }); load(); }} />}
-      {tab === "תיק עסק" && <BusinessFile data={data} />}
+      {tab === "תיק עסק" && <BusinessFile data={data} onSaved={load} />}
       {tab === "מוצרים" && <ProductsTab businessId={b.id} website={b.profile.links?.website} />}
       {tab === "אישורים" && (
         <div className="card">
@@ -383,7 +384,7 @@ function Chat({ data, agentName, onUpdate }: { data: Data; agentName: string; on
 
 // ---------- תיק עסק ----------
 
-function BusinessFile({ data }: { data: Data }) {
+function BusinessFile({ data, onSaved }: { data: Data; onSaved: () => void }) {
   const p = data.business.profile;
   const rows: [string, React.ReactNode][] = [
     ["מה מוכרים", p.what_we_sell],
@@ -416,6 +417,7 @@ function BusinessFile({ data }: { data: Data }) {
           </>
         ) : null}
       </div>
+      <LogoCard businessId={data.business.id} brandName={data.business.name} color={p.brand_color ?? "#2a2f5c"} logoAssetId={p.logo_asset_id} placement={p.logo_placement} onSaved={onSaved} />
       {p.products?.length ? (
         <div className="card">
           <h2>מוצרים ({p.products.length})</h2>

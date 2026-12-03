@@ -13,7 +13,9 @@ export interface BusinessProfile {
   forbidden?: string[];        // מילים והבטחות אסורות
   links?: { website?: string; landing?: string; facebook?: string; instagram?: string; whatsapp?: string };
   brand_color?: string;
-  logo_asset_id?: string;
+  logo_asset_id?: string | null;
+  /** איפה ובאיזה גודל הלוגו מופיע על כל תמונה וסרטון (ברירת מחדל: למעלה משמאל, 16%) */
+  logo_placement?: import("../compose-core").LogoPlacement;
   notes?: string[];            // "סער, תזכור את זה"
   website_scan_at?: string;
   onboarded_at?: string;       // סיום שיחת ההיכרות
@@ -192,6 +194,17 @@ export async function updateProfile(id: string, patch: Partial<BusinessProfile>)
   const db = await getDb();
   const [r] = await db.query("update businesses set profile = profile || $2::jsonb where id = $1 returning *", [id, JSON.stringify(patch)]);
   return rowBusiness(r);
+}
+
+/** לוגו מהאתר: רק אם לעסק עוד אין לוגו (לא דורסים לוגו שהועלה ידנית בינתיים) */
+export async function setLogoIfMissing(id: string, assetId: string): Promise<boolean> {
+  const db = await getDb();
+  const rows = await db.query(
+    `update businesses set profile = profile || jsonb_build_object('logo_asset_id', $2::text)
+      where id = $1 and coalesce(profile->>'logo_asset_id', '') = '' returning id`,
+    [id, assetId],
+  );
+  return rows.length > 0;
 }
 
 export async function addNote(id: string, note: string): Promise<void> {
