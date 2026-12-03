@@ -91,7 +91,7 @@ export function LogoControls({ value, onChange, compact }: { value: LogoPlacemen
               title={p.label}
               onClick={() => onChange({ show: v.show, size: v.size, plate: v.plate, pos: p.id })}
             >
-              <span className={`dot ${p.id}`} aria-hidden />
+              <span className={`dot lp-${p.id}`} aria-hidden />
             </button>
           ))}
         </div>

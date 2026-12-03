@@ -789,11 +789,11 @@ tr.rowlink:hover td { background: var(--soft); }
 .logo-pos button.on { border-color: var(--accent) !important; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
 .logo-pos .dot { position: absolute; width: 12px; height: 9px; border-radius: 2px; background: var(--muted); }
 .logo-pos button.on .dot { background: var(--accent); }
-.logo-pos .dot.tl, .logo-pos .dot.bl { left: 6px; }
-.logo-pos .dot.tr, .logo-pos .dot.br { right: 6px; }
-.logo-pos .dot.tc, .logo-pos .dot.bc { left: calc(50% - 6px); }
-.logo-pos .dot.tl, .logo-pos .dot.tc, .logo-pos .dot.tr { top: 6px; }
-.logo-pos .dot.bl, .logo-pos .dot.bc, .logo-pos .dot.br { bottom: 6px; }
+.logo-pos .dot.lp-tl, .logo-pos .dot.lp-bl { left: 6px; }
+.logo-pos .dot.lp-tr, .logo-pos .dot.lp-br { right: 6px; }
+.logo-pos .dot.lp-tc, .logo-pos .dot.lp-bc { left: calc(50% - 6px); }
+.logo-pos .dot.lp-tl, .logo-pos .dot.lp-tc, .logo-pos .dot.lp-tr { top: 6px; }
+.logo-pos .dot.lp-bl, .logo-pos .dot.lp-bc, .logo-pos .dot.lp-br { bottom: 6px; }
 .logo-size { margin-top: 12px; }
 .logo-size input[type="range"] { width: 100%; padding: 0; border: 0; background: transparent; accent-color: var(--accent); }
 button.ghost.on { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
