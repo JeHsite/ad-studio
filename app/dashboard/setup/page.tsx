@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { headers } from "next/headers";
+import { checkAllKeys, KEY_STATUS_HE, type KeyStatus } from "@/lib/key-check";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,8 @@ interface Item {
   /** ערך לא סודי: מותר להציג */
   show?: boolean;
   ok?: boolean;
+  /** בדיקה חיה מול השירות (רק למפתחות שיש להם בדיקה) */
+  live?: KeyStatus;
 }
 
 const set = (k: string) => !!process.env[k]?.trim();
@@ -61,7 +64,7 @@ function groups(): { title: string; note?: string; items: Item[] }[] {
     {
       title: "4. פרסום לכל הרשתות (טיקטוק, יוטיוב, אינסטגרם, פייסבוק, לינקדאין, X ועוד)",
       note: "שירות אחד שמחבר את כל הרשתות. אחרי שמגדירים, בכל כרטיס לקוח ← חיבורים יש כפתור חיבור לכל רשת, וסער מפרסם מפקודה בצ׳אט.",
-      items: [{ env: "ZERNIO_API_KEY", what: "Zernio (לשעבר Late): פרסום ותזמון פוסטים וסרטונים", where: { label: "zernio.com ← API keys", href: "https://zernio.com" }, required: true }],
+      items: [{ env: "ZERNIO_API_KEY", what: "Zernio (לשעבר Late): פרסום ותזמון פוסטים וסרטונים", where: { label: "zernio.com ← API keys", href: "https://zernio.com/dashboard/api-keys" }, required: true }],
     },
     {
       title: "5. תמונות AI ותמלול הקלטות",
@@ -102,7 +105,9 @@ function groups(): { title: string; note?: string; items: Item[] }[] {
 export default async function SetupPage() {
   const h = await headers();
   const base = (process.env.PUBLIC_BASE_URL || `https://${h.get("host") ?? "localhost:3000"}`).replace(/\/$/, "");
-  const all = groups().map((g) => ({ ...g, items: g.items.map((i) => ({ ...i, ok: set(i.env) })) }));
+  const live = await checkAllKeys();
+  // מפתח שמוגדר אבל נדחה לא נספר כמוכן
+  const all = groups().map((g) => ({ ...g, items: g.items.map((i) => ({ ...i, live: set(i.env) ? live[i.env] : undefined, ok: set(i.env) && !["invalid", "no_credit"].includes(live[i.env] ?? "") })) }));
   const req = all.flatMap((g) => g.items.filter((i) => i.required));
   const done = req.filter((i) => i.ok).length;
   const secretWeak = set("AGENT_SECRET") && (process.env.AGENT_SECRET ?? "").length < 32;
@@ -146,8 +151,16 @@ export default async function SetupPage() {
             <tbody>
               {g.items.map((i) => (
                 <tr key={i.env}>
-                  <td style={{ width: 34 }}>
-                    <span className={`chip ${i.ok ? "ok" : i.required ? "no" : ""}`}>{i.ok ? "✓" : i.required ? "חסר" : "רשות"}</span>
+                  <td style={{ width: 96, whiteSpace: "nowrap" }}>
+                    {i.live && i.live !== "ok" && i.live !== "missing" ? (
+                      <span className={`chip ${i.live === "unreachable" ? "" : "no"}`} title="בדיקה חיה מול השירות">
+                        {KEY_STATUS_HE[i.live]}
+                      </span>
+                    ) : (
+                      <span className={`chip ${i.ok ? "ok" : i.required ? "no" : ""}`} title={i.live === "ok" ? "נבדק מול השירות: המפתח עובד" : undefined}>
+                        {i.ok ? (i.live === "ok" ? "✓ עובד" : "✓") : i.required ? "חסר" : "רשות"}
+                      </span>
+                    )}
                   </td>
                   <td style={{ width: 230 }}>
                     <code dir="ltr">{i.env}</code>
