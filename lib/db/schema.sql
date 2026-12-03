@@ -276,3 +276,42 @@ create table if not exists products (
   unique (business_id, url)
 );
 create index if not exists products_biz_idx on products (business_id, name);
+
+-- תיקון נתונים (3.12.2026): ב-postgres.js 4 ערכי JSON שנשלחו כטקסט נשמרו "במרכאות", ועדכונים של
+-- profile/meta/settings הצטברו כרשימה במקום להתמזג. מחזירים לאובייקטים. בטוח להריץ שוב: נוגע רק בשורות פגומות
+do $$
+declare
+  c record;
+  r record;
+  acc jsonb;
+  el jsonb;
+begin
+  for c in select table_name::text as t, column_name::text as col from information_schema.columns
+            where table_schema = current_schema() and data_type = 'jsonb' loop
+    begin
+      execute format(
+        'update %I set %I = (%I #>> ''{}'')::jsonb where jsonb_typeof(%I) = ''string'' and left(ltrim(%I #>> ''{}''), 1) in (''{'', ''['')',
+        c.t, c.col, c.col, c.col, c.col);
+    exception when others then
+      raise notice 'json repair skipped %.%: %', c.t, c.col, sqlerrm;
+    end;
+  end loop;
+  for c in select unnest(array['profile', 'meta', 'settings']) as col loop
+    for r in execute format('select id, %I as v from businesses where jsonb_typeof(%I) = ''array''', c.col, c.col) loop
+      acc := '{}'::jsonb;
+      for el in select value from jsonb_array_elements(r.v) loop
+        if jsonb_typeof(el) = 'string' then
+          begin
+            el := (el #>> '{}')::jsonb;
+          exception when others then
+            el := null;
+          end;
+        end if;
+        if el is not null and jsonb_typeof(el) = 'object' then
+          acc := acc || el;
+        end if;
+      end loop;
+      execute format('update businesses set %I = $1 where id = $2', c.col) using acc, r.id;
+    end loop;
+  end loop;
+end $$;

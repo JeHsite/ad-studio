@@ -152,9 +152,29 @@ export interface Task {
 export const normalizePhone = (p: string) => p.replace(/\D/g, "").replace(/^0(?=5)/, "972");
 
 const toIso = (v: unknown) => (v instanceof Date ? v.toISOString() : (v as string | null));
+/**
+ * אובייקט JSON גם מנתונים שנפגמו (באג קידוד כפול): טקסט שמכיל JSON, או רשימה של עדכונים שהצטברו
+ * במקום להתמזג. מאחדים לפי הסדר, כך שהעדכון האחרון גובר.
+ */
+export function jsonObject<T extends object>(v: unknown): T {
+  let x = v;
+  if (typeof x === "string") {
+    try {
+      x = JSON.parse(x);
+    } catch {
+      return {} as T;
+    }
+  }
+  if (Array.isArray(x)) return x.reduce<Record<string, unknown>>((acc, el) => ({ ...acc, ...jsonObject<Record<string, unknown>>(el) }), {}) as T;
+  return (x && typeof x === "object" ? x : {}) as T;
+}
+
 function rowBusiness(r: Record<string, unknown>): Business {
   return {
     ...(r as unknown as Business),
+    profile: jsonObject<BusinessProfile>(r.profile),
+    meta: jsonObject<BusinessMeta>(r.meta),
+    settings: jsonObject<BusinessSettings>(r.settings),
     last_inbound_at: toIso(r.last_inbound_at),
     created_at: toIso(r.created_at)!,
   };

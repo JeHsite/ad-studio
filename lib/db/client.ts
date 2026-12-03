@@ -106,6 +106,13 @@ function retryable(e: unknown): boolean {
   return !!code && CONNECTION_LOST.has(code);
 }
 
+const JSON_TYPE = (oid: number) => ({
+  to: oid,
+  from: [oid],
+  serialize: (x: unknown) => (typeof x === "string" ? x : JSON.stringify(x)),
+  parse: (x: string) => JSON.parse(x),
+});
+
 /**
  * מאגר חיבורים שמחליף את עצמו.
  * ב-Vercel השרת "מוקפא" בין בקשות; חיבור שהיה פתוח לפני ההקפאה יכול להתעורר מת (השקע נסגר בצד השני
@@ -131,6 +138,9 @@ function makePool(url: string) {
       max_lifetime: 60 * 10,
       connect_timeout: 8,
       onnotice: () => {},
+      // הקוד שולח JSON כטקסט (JSON.stringify) לעמודות jsonb. postgres.js 4 מקודד מחרוזת כזו פעם שנייה,
+      // ואז נשמר "טקסט במרכאות" במקום אובייקט, ו-profile || $2 הופך לרשימה. טקסט נשלח כמו שהוא, אובייקט מקודד
+      types: { jsonb: JSON_TYPE(3802), json: JSON_TYPE(114) } as never,
     });
   };
   const retire = (old: Sql | null) => old?.end({ timeout: 0 }).catch(() => {});
