@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getCatalogStatus, productCategories, searchProducts, startCatalogCrawl } from "@/lib/catalog";
+import { getCatalogStatus, getProduct, productCategories, searchProducts, startCatalogCrawl } from "@/lib/catalog";
 import * as repo from "@/lib/db/repo";
 
 export const runtime = "nodejs";
@@ -9,6 +9,12 @@ export const maxDuration = 300;
 export async function GET(req: Request) {
   const sp = new URL(req.url).searchParams;
   const id = sp.get("business_id") ?? "";
+  // מוצר אחד (סביבת העבודה של המוצר בסטודיו)
+  const pid = sp.get("id");
+  if (pid) {
+    const product = await getProduct(id, pid);
+    return product ? NextResponse.json({ product }) : NextResponse.json({ error: "המוצר לא נמצא בקטלוג" }, { status: 404 });
+  }
   const n = (k: string) => (sp.get(k) ? Number(sp.get(k)) : undefined);
   const [status, result, categories] = await Promise.all([
     getCatalogStatus(id),

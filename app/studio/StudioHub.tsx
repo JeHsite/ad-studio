@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { ProductFinder } from "./ProductFinder";
 
 interface Biz {
   id: string;
@@ -31,7 +32,7 @@ const SECTIONS: Section[] = [
       { icon: "🏷️", title: "מודעת מבצע לפיד", desc: "4:5 עם כותרת, מחיר וכפתור", href: (id) => `/dashboard/${id}/design?aspect=4:5&template=gradient` },
       { icon: "📱", title: "סטורי / רילס", desc: "9:16 לאינסטגרם, פייסבוק וטיקטוק", href: (id) => `/dashboard/${id}/design?aspect=9:16&template=minimal` },
       { icon: "⬛", title: "פוסט ריבועי", desc: "1:1 נקי ומסודר לפיד", href: (id) => `/dashboard/${id}/design?aspect=1:1&template=card` },
-      { icon: "🛍️", title: "מודעה למוצר מהקטלוג", desc: "בוחרים מוצר מהאתר, הכותרת והמחיר ממולאים לבד", href: (id) => `/dashboard/${id}/design?aspect=4:5&tool=catalog` },
+      { icon: "🛍️", title: "מוצר מהאתר: עיצוב ביחד עם סער", desc: "מחפשים מוצר, העורך נפתח עם התמונה והמחיר, וסער משנה לפי מה שכותבים", href: (id) => `/studio/product?b=${id}` },
       { icon: "🧪", title: "3 גרסאות לבדיקה", desc: "סער מכין 3 זוויות שונות (מחיר, תועלת, דחיפות)", saar: "תכין 3 גרסאות שונות של מודעה ל" },
     ],
   },
@@ -68,6 +69,7 @@ const SECTIONS: Section[] = [
     sub: "מהרעיון ועד קמפיין שרץ ב-Meta, עם אופטימיזציה יומית",
     items: [
       { icon: "⚡", title: "קמפיין בהודעה אחת", desc: "סער מכין גרסאות, קהל ותקציב ושולח לאישור", saar: "תעשה קמפיין ל" },
+      { icon: "🛍️", title: "קמפיין למוצר מהאתר", desc: "מחפשים מוצר, בוחרים מטרה ותקציב, וסער מכין טיוטה לאישור", href: (id) => `/studio/product?b=${id}` },
       { icon: "🌐", title: "קמפיין מאתר", desc: "מכתובת אתר לאסטרטגיה, טקסטים ומודעות (גם ללקוח פוטנציאלי)", href: () => "/studio/site", tag: "בלי לקוח" },
       { icon: "📊", title: "מה המצב בקמפיינים", desc: "תוצאות, עלות לפנייה ומה לשפר", saar: "איך הקמפיינים והלידים השבוע? מה היית משפר?" },
       { icon: "🔍", title: "ניתוח מתחרים", desc: "מה המתחרים מפרסמים ומה אפשר לעשות טוב יותר", saar: "תבדוק מה המתחרים שלנו עושים ותציע זווית שתבדל אותנו" },
@@ -79,7 +81,8 @@ const SECTIONS: Section[] = [
     title: "מוצרים וקטלוג",
     sub: "כל המוצרים מהאתר עם חיפוש, ומשם מודעה, סרטון או פוסט בלחיצה",
     items: [
-      { icon: "🔎", title: "חיפוש בקטלוג", desc: "שם, קטגוריה, מחיר ומבצעים", href: (id) => `/dashboard/${id}#products` },
+      { icon: "🔎", title: "חיפוש מוצר", desc: "כל המוצרים מהאתר, ומכל מוצר: עיצוב, קמפיין, סרטון או פוסט", href: (id) => `/studio/product?b=${id}` },
+      { icon: "📋", title: "הקטלוג המלא", desc: "רשימה, סינון ומצב הסריקה בכרטיס הלקוח", href: (id) => `/dashboard/${id}#products` },
       { icon: "↻", title: "סריקת אתר מחדש", desc: "Shopify, WooCommerce או כל אתר", saar: "תסרוק את כל המוצרים באתר מחדש" },
       { icon: "🏷️", title: "מוצרים במבצע", desc: "סער מוצא מה במבצע ומכין להם מודעה", saar: "אילו מוצרים במבצע עכשיו? תכין למבצע הכי טוב מודעה" },
     ],
@@ -157,6 +160,14 @@ export function StudioHub() {
           </button>
         ))}
       </nav>
+
+      {bizId && (active === "all" || active === "catalog") && (
+        <section className="hub-find" aria-label="מוצר מהאתר">
+          <h2>🛍️ מוצר מהאתר{biz ? ` של ${biz.name}` : ""}</h2>
+          <p className="small muted" style={{ margin: "0 0 10px" }}>מחפשים מוצר, ומשם מעצבים ביחד עם סער או מכינים לו קמפיין</p>
+          <ProductFinder key={bizId} businessId={bizId} limit={6} />
+        </section>
+      )}
 
       {shown.map((s) => (
         <section key={s.id} className="hub-section" aria-labelledby={`h-${s.id}`}>

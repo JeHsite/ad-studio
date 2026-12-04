@@ -43,8 +43,12 @@ export async function POST(req: Request) {
   if (!b || !spec) return NextResponse.json({ error: "בקשה לא תקינה" }, { status: 400 });
   let image = null;
   try {
-    if (spec.image?.asset_id) {
-      const a = await repo.getAsset(spec.image.asset_id, b.id);
+    // תמונה מהתיק שהגיעה ככתובת פנימית (למשל מוצר שתמונתו נשמרה אצלנו): טוענים ישר מהתיק של אותו עסק
+    const own = spec.image?.url && !spec.image.asset_id ? /^\/api\/files\/([\w-]+)(?:\?|$)/.exec(spec.image.url)?.[1] : undefined;
+    const assetId = spec.image?.asset_id ?? own;
+    if (assetId) {
+      const a = await repo.getAsset(assetId, b.id);
+      if (!a && own) throw new Error("not found");
       if (a) image = await loadImageFrom(a.data);
     } else if (spec.image?.url) {
       const { data, contentType } = await fetchBytes(spec.image.url);

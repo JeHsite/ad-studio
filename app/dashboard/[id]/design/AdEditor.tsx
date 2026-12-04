@@ -10,6 +10,8 @@ import type { CatalogProduct } from "@/lib/catalog";
 import type { AdSpec } from "@/app/api/admin/ads/route";
 import { uploadFile } from "../VideoTab";
 import { loadLogo, LogoControls, useLogoDrag } from "../LogoKit";
+import { DesignChat, type ChatMsg } from "./DesignChat";
+import type { AssistImage } from "@/lib/design-assist-core";
 
 type Tool = "template" | "image" | "text" | "logo" | "style" | "saar";
 const TOOLS: { id: Tool; icon: string; label: string }[] = [
@@ -45,14 +47,18 @@ function composeOpts(spec: AdSpec, brand: Brand, img: HTMLImageElement | null, l
   return { ...rest, brand: brand.name, image: img, showSafeZones, logo, logoPlacement: placement ?? brand.logo ?? DEFAULT_LOGO };
 }
 
-export function AdEditor({ businessId, fromAsset, startImage, startHeadline, startAspect, startTemplate, startTool }: { businessId: string; fromAsset?: string; startImage?: string; startHeadline?: string; startAspect?: string; startTemplate?: string; startTool?: string }) {
+const ils = (n: number) => `${n.toLocaleString("he-IL", { maximumFractionDigits: 2 })} ₪`;
+
+export function AdEditor({ businessId, fromAsset, startImage, startHeadline, startAspect, startTemplate, startTool, productId }: { businessId: string; fromAsset?: string; startImage?: string; startHeadline?: string; startAspect?: string; startTemplate?: string; startTool?: string; productId?: string }) {
   const presetAspect = (startAspect && startAspect in ASPECTS ? startAspect : "4:5") as Aspect;
   const presetTemplate = (TEMPLATES.some((t) => t.id === startTemplate) ? startTemplate : "gradient") as Template;
   const [spec, setSpec] = useState<AdSpec | null>(null);
   const [brand, setBrand] = useState<Brand>({ name: "", color: "#7a4a24" });
   const [logoImg, setLogoImg] = useState<HTMLImageElement | null>(null);
   const [images, setImages] = useState<AssetInfo[]>([]);
-  const [tool, setTool] = useState<Tool>("image");
+  const [tool, setTool] = useState<Tool>(productId || startTool === "saar" ? "saar" : "image");
+  const [product, setProduct] = useState<CatalogProduct | null>(null);
+  const [chat, setChat] = useState<ChatMsg[]>([]);
   const [img, setImg] = useState<HTMLImageElement | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -68,13 +74,18 @@ export function AdEditor({ businessId, fromAsset, startImage, startHeadline, sta
 
   // טעינה: מודעה קיימת לעריכה, או התחלה חדשה עם צבע המותג
   useEffect(() => {
-    getJson<{ brand: Brand; ads: AssetInfo[]; images: AssetInfo[] }>(`/api/admin/ads?business_id=${businessId}`)
+    const prodReq = productId
+      ? getJson<{ product: CatalogProduct }>(`/api/admin/products?business_id=${businessId}&id=${encodeURIComponent(productId)}`).then((r) => r.product).catch(() => null)
+      : Promise.resolve(null);
+    Promise.all([getJson<{ brand: Brand; ads: AssetInfo[]; images: AssetInfo[] }>(`/api/admin/ads?business_id=${businessId}`), prodReq])
       .catch((e: Error) => {
         setBootErr(e.message);
         return null;
       })
-      .then((d) => {
-        if (!d) return;
+      .then((both) => {
+        if (!both) return;
+        const [d, prod] = both;
+        setProduct(prod);
         setBrand(d.brand);
         loadLogo(d.brand.logo_asset_id).then(setLogoImg);
         setImages(d.images);
@@ -85,14 +96,21 @@ export function AdEditor({ businessId, fromAsset, startImage, startHeadline, sta
             template: presetTemplate,
             font: "Heebo",
             color: d.brand.color,
-            overlay: { headline: startHeadline ?? "", subline: "", cta: "להזמנה", badge: "" },
-            image: startImage ? { url: startImage } : startTool === "catalog" ? null : d.images[0] ? { asset_id: d.images[0].id } : null,
+            overlay: {
+              headline: startHeadline ?? prod?.name.slice(0, 40) ?? "",
+              subline: "",
+              cta: prod ? "לקנייה" : "להזמנה",
+              badge: prod && (prod.sale_price ?? prod.price) ? ils((prod.sale_price ?? prod.price)!) : "",
+            },
+            image: startImage ? { url: startImage } : prod?.images[0] ? { url: prod.images[0] } : startTool === "catalog" ? null : d.images[0] ? { asset_id: d.images[0].id } : null,
             logo: normalizePlacement(d.brand.logo),
           },
         );
+        if (prod && !existing)
+          setChat([{ role: "assistant", text: `פתחתי טיוטה ל"${prod.name}" עם תמונת המוצר${prod.price ? " והמחיר" : ""}. תגיד לי מה לשנות, או בקש 3 כיוונים ונבחר יחד.` }]);
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [businessId, fromAsset, startImage, startHeadline, boot]);
+  }, [businessId, fromAsset, startImage, startHeadline, productId, boot]);
 
   const update = useCallback((fn: (s: AdSpec) => void) => {
     setSpec((cur) => {
@@ -105,6 +123,8 @@ export function AdEditor({ businessId, fromAsset, startImage, startHeadline, sta
       return next;
     });
   }, []);
+  /** מחזיר את העיצוב למצב מסוים (ביטול שינוי של סער), עם היסטוריה כרגיל */
+  const restore = useCallback((prev: AdSpec) => update((s) => Object.assign(s, structuredClone(prev))), [update]);
   const undo = useCallback(() => {
     setHistory((h) => {
       if (!h.length || !spec) return h;
@@ -181,6 +201,42 @@ export function AdEditor({ businessId, fromAsset, startImage, startHeadline, sta
     }, 250);
     return () => clearTimeout(t);
   }, [prodQ, tool, businessId]);
+
+  // התמונות שסער יכול להחליף אליהן: של המוצר, ואז מהתיק של העסק
+  const assistImages: AssistImage[] = useMemo(
+    () => [
+      ...(product?.images.slice(0, 8).map((url, i) => ({ url, label: `תמונת מוצר ${i + 1}: ${product.name}` })) ?? []),
+      ...images.slice(0, 16).map((a) => ({ asset_id: a.id, label: `מהתיק של העסק: ${String(a.meta.caption ?? a.meta.headline ?? "תמונה")}`.slice(0, 100) })),
+    ],
+    [product, images],
+  );
+
+  /** צילום קטן של העיצוב, כדי שסער יראה מה רואים */
+  const snapshot = useCallback((): string | undefined => {
+    const c = canvas.current;
+    if (!c) return undefined;
+    try {
+      const w = 540;
+      const small = document.createElement("canvas");
+      small.width = w;
+      small.height = Math.round((c.height / c.width) * w);
+      small.getContext("2d")!.drawImage(c, 0, 0, small.width, small.height);
+      return small.toDataURL("image/jpeg", 0.72);
+    } catch {
+      return undefined; // תמונה שלא אפשר לצלם (מקור חיצוני): סער יעבוד לפי הנתונים בלבד
+    }
+  }, []);
+
+  async function campaign() {
+    const id = saved ?? (await save());
+    if (!id) return;
+    const about = product ? ` למוצר "${product.name}" ${product.url}` : "";
+    dispatchEvent(
+      new CustomEvent("saar:open", {
+        detail: { text: `תעשה קמפיין מהמודעה הזו (image_asset_id: ${id})${about}. תכין עוד 2 גרסאות בזוויות אחרות עם אותה תמונה, ותשלח טיוטת קמפיין לאישור עם כל השלוש.`, send: true, businessId },
+      }),
+    );
+  }
 
   async function save(): Promise<string | null> {
     if (!spec) return null;
@@ -259,7 +315,7 @@ export function AdEditor({ businessId, fromAsset, startImage, startHeadline, sta
     <main className="studio-ed">
       <header className="ed-top">
         <Link href={`/dashboard/${businessId}#create`} className="ed-back" aria-label="חזרה">→</Link>
-        <b className="ed-title">עורך מודעות</b>
+        <b className="ed-title" title={product?.name}>{product ? `🛍️ ${product.name}` : "עורך מודעות"}</b>
         <div className="ed-sizes" role="group" aria-label="גודל">
           {(Object.keys(ASPECTS) as Aspect[]).map((a) => (
             <button key={a} type="button" className={spec.aspect === a ? "on" : ""} onClick={() => update((s) => (s.aspect = a))} title={ASPECTS[a].label}>
@@ -273,6 +329,7 @@ export function AdEditor({ businessId, fromAsset, startImage, startHeadline, sta
           <button type="button" className="ghost sm" onClick={redo} disabled={!future.length} title="חזרה (Ctrl+Shift+Z)">↷</button>
           <button type="button" className="ghost sm" onClick={download}>⬇ הורדה</button>
           <button type="button" className="ghost sm" onClick={() => save()} disabled={!!busy}>{saved ? "נשמר ✓" : "שמירה"}</button>
+          <button type="button" className="ghost sm" onClick={campaign} disabled={!!busy} title="שומר את המודעה וסער מכין ממנה קמפיין">🚀 קמפיין</button>
           <button type="button" className="sm ed-primary" onClick={publish} disabled={!!busy}>📣 פרסום</button>
         </div>
       </header>
@@ -298,6 +355,18 @@ export function AdEditor({ businessId, fromAsset, startImage, startHeadline, sta
                 </label>
                 <button type="button" className="ghost sm" onClick={() => update((s) => (s.image = null))}>בלי תמונה</button>
               </div>
+              {product && product.images.length > 0 && (
+                <>
+                  <p className="ed-sub">תמונות המוצר</p>
+                  <div className="ed-grid">
+                    {product.images.slice(0, 8).map((u) => (
+                      <button key={u} type="button" className={spec.image?.url === u ? "sel" : ""} onClick={() => update((s) => (s.image = { url: u }))}>
+                        <img src={u.startsWith("/") ? u : `/api/img?url=${encodeURIComponent(u)}`} alt="" loading="lazy" />
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
               {images.length > 0 && (
                 <>
                   <p className="ed-sub">מהתיק של העסק</p>
@@ -417,21 +486,18 @@ export function AdEditor({ businessId, fromAsset, startImage, startHeadline, sta
           )}
 
           {tool === "saar" && (
-            <>
-              <h3>✨ סער</h3>
-              <button type="button" className="sm" onClick={() => dispatchEvent(new CustomEvent("saar:open", { detail: {} }))}>💬 לפתוח שיחה עם סער</button>
-              <p className="small muted">סער יכול לכתוב, לשפר ולפרסם. לחיצה פותחת אותו עם הבקשה מוכנה.</p>
-              <div className="ed-saar">
-                {[
-                  `תכתוב 3 כותרות קצרות למודעה${o.headline ? ` על "${o.headline}"` : ""}`,
-                  "תשפר את הטקסט של המודעה כדי שיהיה יותר משכנע",
-                  "תכין מודעה דומה עם תמונת מוצר אחר מהקטלוג",
-                  "תכין גרסה של המודעה גם לסטורי",
-                ].map((t) => (
-                  <button key={t} type="button" onClick={() => dispatchEvent(new CustomEvent("saar:open", { detail: { text: t } }))}>{t}</button>
-                ))}
-              </div>
-            </>
+            <DesignChat
+              businessId={businessId}
+              productId={product?.id}
+              spec={spec}
+              images={assistImages}
+              brandLogo={brand.logo}
+              msgs={chat}
+              setMsgs={setChat}
+              snapshot={snapshot}
+              apply={(fn) => update(fn)}
+              restore={restore}
+            />
           )}
         </aside>
 

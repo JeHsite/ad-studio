@@ -577,6 +577,93 @@ async function shot(p, name) {
     await checkPage(p, "studio-site");
   });
 
+  // ---------- מוצר מהאתר בסטודיו: חיפוש, קמפיין, עיצוב ביחד ----------
+  await step("סטודיו: חיפוש מוצר בראש העמוד", async () => {
+    await p.evaluate((b) => localStorage.setItem("saar_dock_biz", b), biz);
+    await p.goto(`${B}/studio`, { waitUntil: "networkidle" });
+    await settle(p, 900);
+    assert((await p.locator(".hub-find .pfind-item").count()) > 0, "אין מוצרים בחיפוש של הסטודיו");
+    await p.locator(".hub-find .pfind-bar input").fill("לחם");
+    await wait(900);
+    const n = await p.locator(".hub-find .pfind-item").count();
+    assert(n >= 1, "החיפוש לא מצא לחם");
+    await p.locator(".hub-find .pfind-item").first().click();
+    await p.waitForURL(/\/studio\/product\?b=.+&p=/, { timeout: 10000 });
+    await settle(p, 900);
+    await checkPage(p, "studio-product");
+    assert((await p.locator("h1").innerText()).trim().length > 1, "אין שם מוצר");
+    assert((await p.locator(".pstudio-card").count()) === 3, "חסרים כרטיסי פעולה");
+  });
+  await step("מוצר מהאתר: מוצר אחר מהחיפוש בתחתית", async () => {
+    const cur = p.url();
+    const other = p.locator(".pfind-item:not(.on)").first();
+    if (await other.count()) {
+      await other.click();
+      await p.waitForURL((u) => String(u) !== cur, { timeout: 10000 });
+      await settle(p, 800);
+      await p.goBack({ waitUntil: "networkidle" });
+      await settle(p, 800);
+    }
+  });
+  await step("מוצר מהאתר: קמפיין שולח לסער עם מטרה ותקציב", async () => {
+    await p.locator(".pstudio-goal label", { hasText: "וואטסאפ" }).click();
+    await p.locator(".pstudio-card input[type=number]").fill("60");
+    await p.locator(".pstudio-card button", { hasText: "תכין קמפיין" }).click();
+    await p.locator(".saar-dock").waitFor({ timeout: 5000 });
+    await p.locator(".sd-msgs .bubble.me", { hasText: "תעשה קמפיין למוצר" }).waitFor({ timeout: 10000 });
+    const t = await p.locator(".sd-msgs .bubble.me").last().innerText();
+    assert(t.includes("60 ₪") && t.includes("וואטסאפ"), `בקשה: ${t.slice(0, 160)}`);
+    await p.locator(".sd-msgs .typing").waitFor({ state: "detached", timeout: 60000 }).catch(() => {});
+    await p.keyboard.press("Escape");
+    await wait(300);
+  });
+  await step("מוצר מהאתר: עיצוב ביחד פותח את העורך עם המוצר", async () => {
+    await p.locator(".pstudio-card .row button", { hasText: "סטורי" }).click();
+    await p.locator("a.btn", { hasText: "העורך" }).click();
+    await p.waitForURL(/\/design\?product=/, { timeout: 10000 });
+    await settle(p, 1500);
+    await checkPage(p, "editor-product");
+    await p.locator(".dchat").waitFor({ timeout: 8000 });
+    assert((await p.locator(".dchat-b.ai").count()) >= 1, "אין הודעת פתיחה מסער");
+    assert((await p.locator(".ed-sizes button.on, .ed-sizes button[aria-pressed=true]").first().innerText()).includes("9:16"), "הגודל לא עבר");
+  });
+  const headline = async () => {
+    await p.locator(".ed-rail button", { hasText: "טקסט" }).click();
+    await wait(300);
+    const v = await p.locator(".ed-panel textarea").first().inputValue();
+    await p.locator(".ed-rail button", { hasText: "סער" }).click();
+    await wait(300);
+    return v;
+  };
+  await step("עיצוב ביחד: סער משנה כותרת, ביטול מחזיר", async () => {
+    const before = await headline();
+    await p.locator(".dchat-quick button", { hasText: "כותרת" }).click();
+    await p.locator(".dchat-applied").last().waitFor({ timeout: 30000 });
+    assert((await headline()) === "טרי מהתנור", "הכותרת לא השתנתה");
+    await p.locator(".dchat-applied button", { hasText: "ביטול" }).last().click();
+    await wait(300);
+    assert((await headline()) === before, "הביטול לא החזיר");
+  });
+  await step("עיצוב ביחד: 3 כיוונים ובחירה בלחיצה", async () => {
+    await p.locator(".dchat-in textarea").fill("תציע 3 כיוונים שונים");
+    await p.keyboard.press("Enter");
+    await p.locator(".dchat-opts").last().waitFor({ timeout: 30000 });
+    const opts = p.locator(".dchat-opts").last().locator("button");
+    assert((await opts.count()) === 3, "לא 3 חלופות");
+    await opts.nth(1).click();
+    await wait(300);
+    assert((await headline()) === "נאפה בשבילך", "החלופה לא הופעלה");
+    await shot(p, "design-together");
+  });
+  await step("עיצוב ביחד: כפתור קמפיין שומר ושולח לסער", async () => {
+    await p.locator(".ed-top button", { hasText: "קמפיין" }).click();
+    await p.locator(".saar-dock").waitFor({ timeout: 15000 });
+    await p.locator(".sd-msgs .bubble.me", { hasText: "image_asset_id" }).waitFor({ timeout: 15000 });
+    await p.locator(".sd-msgs .typing").waitFor({ state: "detached", timeout: 60000 }).catch(() => {});
+    await wait(600);
+    await p.keyboard.press("Escape");
+  });
+
   // ---------- סער צף ----------
   await step("סער צף: Ctrl+K, בחירת לקוח, פקודה מהירה, שליחה", async () => {
     await p.goto(`${B}/dashboard`, { waitUntil: "networkidle" });

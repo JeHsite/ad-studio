@@ -118,7 +118,7 @@ export interface Lead {
 }
 
 export interface UsageEvent {
-  kind: "agent_turn" | "image" | "transcribe" | "video" | "ai_clip" | "tts" | "music" | "video_qa" | "video_plan";
+  kind: "agent_turn" | "image" | "transcribe" | "video" | "ai_clip" | "tts" | "music" | "video_qa" | "video_plan" | "design_assist";
   model?: string;
   input_tokens?: number;
   output_tokens?: number;

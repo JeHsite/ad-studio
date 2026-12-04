@@ -45,6 +45,8 @@ export function SaarDock() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<string | null>(null);
+  /** בקשה שנשלחת מיד כשהחלון מוכן (כפתורי "קמפיין" וכו׳ בסטודיו ובעורך) */
+  const [auto, setAuto] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -71,10 +73,11 @@ export function SaarDock() {
       if (e.key === "Escape") setOpen(false);
     };
     const onOpen = (e: Event) => {
-      const d = (e as CustomEvent<{ text?: string; businessId?: string }>).detail;
+      const d = (e as CustomEvent<{ text?: string; businessId?: string; send?: boolean }>).detail;
       if (d?.businessId) setBizId(d.businessId);
       setOpen(true);
-      if (d?.text) setText(d.text);
+      if (d?.text && d.send) setAuto(d.text);
+      else if (d?.text) setText(d.text);
     };
     addEventListener("keydown", onKey);
     addEventListener("saar:open", onOpen);
@@ -132,6 +135,15 @@ export function SaarDock() {
       setPending(null);
     }
   }
+
+  // שליחה אוטומטית: אחרי שהלקוח נבחר וההיסטוריה נטענה
+  useEffect(() => {
+    if (!auto || !open || !bizId || busy) return;
+    const t = auto;
+    setAuto(null);
+    send({ text: t }, t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [auto, open, bizId, busy]);
 
   const biz = list?.find((b) => b.id === bizId) ?? null;
 

@@ -373,6 +373,13 @@ export async function searchProducts(
   return { total: c?.n ?? 0, items: (rows as Record<string, unknown>[]).map(rowProduct) };
 }
 
+/** מוצר אחד לפי מזהה (רק של העסק הזה) */
+export async function getProduct(businessId: string, id: string): Promise<CatalogProduct | null> {
+  const db = await getDb();
+  const [r] = await db.query("select * from products where business_id = $1 and id = $2", [businessId, id]);
+  return r ? rowProduct(r as Record<string, unknown>) : null;
+}
+
 export async function productCategories(businessId: string): Promise<string[]> {
   const db = await getDb();
   const rows = await db.query<{ category: string }>(

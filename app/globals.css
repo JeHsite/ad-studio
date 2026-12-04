@@ -798,3 +798,74 @@ tr.rowlink:hover td { background: var(--soft); }
 .logo-size input[type="range"] { width: 100%; padding: 0; border: 0; background: transparent; accent-color: var(--accent); }
 button.ghost.on { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
 @media (max-width: 700px) { .logo-grid { grid-template-columns: minmax(0, 1fr); } .logo-canvas { max-height: 380px; margin: 0 auto; } }
+
+/* ---------- מוצר מהאתר בסטודיו + עיצוב ביחד עם סער ---------- */
+a.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-weight: 700; border-radius: 10px; padding: 10px 16px; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink); text-decoration: none; }
+a.btn:hover { filter: brightness(1.06); }
+.pfind { display: grid; gap: 10px; margin-bottom: 18px; }
+.pfind-bar { display: flex; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 4px 12px; box-shadow: var(--shadow); }
+.pfind-bar input { border: 0 !important; background: transparent !important; box-shadow: none !important; font-size: 16px; padding: 10px 0; flex: 1; min-width: 0; outline: none; }
+.pfind-bar:focus-within { border-color: var(--gold); }
+.pfind-empty { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.pfind-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.pfind-item { display: grid; gap: 4px; align-content: start; padding: 8px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); color: var(--ink); text-decoration: none; transition: transform .15s, border-color .15s; }
+.pfind-item:hover, .pfind-item.on { border-color: var(--gold); transform: translateY(-2px); }
+.pfind-item b { font-size: 13.5px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pfind-item small { color: var(--muted); font-size: 13px; }
+.pfind-img { position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: var(--bg); display: grid; place-items: center; font-size: 28px; }
+.pfind-img img { width: 100%; height: 100%; object-fit: cover; }
+.pfind-img .prod-badge { position: absolute; top: 6px; inset-inline-start: 6px; font-style: normal; }
+.hub-find { margin: 4px 0 18px; }
+.hub-find h2 { font-size: 18px; margin: 0 0 8px; }
+
+.pstudio-top { display: grid; grid-template-columns: minmax(220px, 360px) 1fr; gap: 20px; align-items: start; }
+.pstudio-main { aspect-ratio: 1; border-radius: 14px; overflow: hidden; background: var(--bg); display: grid; place-items: center; font-size: 48px; }
+.pstudio-main img { width: 100%; height: 100%; object-fit: contain; }
+.pstudio-thumbs { display: flex; gap: 6px; margin-top: 8px; overflow-x: auto; }
+.pstudio-thumbs button { flex: 0 0 56px; height: 56px; padding: 0; border-radius: 10px; overflow: hidden; background: var(--bg) !important; border: 2px solid transparent !important; }
+.pstudio-thumbs button.on { border-color: var(--gold) !important; }
+.pstudio-thumbs img { width: 100%; height: 100%; object-fit: cover; }
+.pstudio-info { display: grid; gap: 10px; align-content: start; }
+.pstudio-price { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 22px; }
+.pstudio-price s { color: var(--muted); font-size: 16px; }
+.pstudio-desc { margin: 0; font-size: 14.5px; line-height: 1.6; color: var(--ink); max-height: 9.6em; overflow: hidden; }
+.pstudio-h { font-size: 19px; margin: 22px 0 10px; }
+.pstudio-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 12px; align-items: start; }
+.pstudio-card { display: grid; gap: 10px; margin: 0; }
+.pstudio-card h3 { margin: 0; font-size: 17px; }
+.pstudio-card p { margin: 0; }
+.pstudio-card label.f { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+.pstudio-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pstudio-goal { display: flex; flex-wrap: wrap; gap: 6px; }
+.pstudio-goal label { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--line); font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.pstudio-goal label.on { border-color: var(--gold); background: var(--gold-soft); }
+.pstudio-goal input { position: absolute; opacity: 0; pointer-events: none; }
+.pstudio-goal label:focus-within { outline: 2px solid var(--gold); outline-offset: 2px; }
+.pstudio-more { display: grid; gap: 8px; }
+.pstudio-more button { text-align: start; }
+@media (max-width: 700px) { .pstudio-top { grid-template-columns: 1fr; } .pstudio-row { grid-template-columns: 1fr; } }
+
+.dchat { display: grid; gap: 10px; align-content: start; }
+.dchat h3 { margin: 0; font-size: 16px; }
+.dchat-msgs { display: grid; gap: 8px; max-height: min(46vh, 420px); overflow-y: auto; padding: 2px; align-content: start; }
+.dchat-b { padding: 9px 12px; border-radius: 14px; font-size: 14px; line-height: 1.5; white-space: pre-wrap; max-width: 92%; }
+.dchat-b.me { justify-self: start; background: var(--accent); color: var(--accent-ink); border-end-start-radius: 4px; }
+.dchat-b.ai { justify-self: end; background: var(--gold-soft); color: var(--ink); border-end-end-radius: 4px; }
+.dchat-b.sys { justify-self: stretch; background: var(--bg); color: var(--muted); max-width: none; font-size: 13px; }
+.dchat-b.bad { justify-self: end; background: color-mix(in srgb, var(--bad) 12%, transparent); color: var(--bad); }
+.dchat-b.typing { display: inline-flex; align-items: center; gap: 8px; }
+.dchat-applied { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 12.5px; font-weight: 700; color: var(--good); }
+.dchat-applied button { padding: 2px 8px; font-size: 12px; font-weight: 600; background: transparent !important; color: var(--ink) !important; border: 1px solid var(--line) !important; border-radius: 999px; }
+.dchat-opts { display: grid; gap: 6px; margin-top: 8px; }
+.dchat-opts button { display: grid; gap: 2px; text-align: start; padding: 8px 10px; border-radius: 10px; background: var(--surface) !important; color: var(--ink) !important; border: 1px solid var(--line) !important; font-size: 13px; }
+.dchat-opts button span { font-weight: 500; color: var(--muted); }
+.dchat-opts button.on { border-color: var(--gold) !important; box-shadow: 0 0 0 2px var(--gold-soft); }
+.dchat-quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.dchat-quick button { padding: 5px 10px; font-size: 12.5px; font-weight: 600; border-radius: 999px; background: var(--bg) !important; color: var(--ink) !important; border: 1px solid var(--line) !important; }
+.dchat-in { display: flex; gap: 6px; align-items: flex-end; }
+.dchat-in textarea { flex: 1; resize: none; font-size: 14px; }
+.dchat-in button { padding: 10px 14px; }
+@media (max-width: 600px) {
+  .hub-find .pfind-grid { grid-auto-flow: column; grid-auto-columns: 42%; grid-template-columns: none; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 4px; }
+  .hub-find .pfind-item { scroll-snap-align: start; }
+}

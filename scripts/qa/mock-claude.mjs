@@ -21,7 +21,21 @@ createServer((req, res) => {
     const ask = textOf(userTurns.at(-1)?.content ?? "").replace(/<(now|upcoming_holidays)>[\s\S]*?<\/\1>/g, "");
     const all = body.messages.map((m) => textOf(m.content)).join("\n");
     let out;
-    if (isToolResult) {
+    const req2 = ask.match(/<request>([\s\S]*?)<\/request>/)?.[1];
+    if (body.output_config?.format && req2 !== undefined) {
+      // עיצוב ביחד: פלט מובנה (reply, changes, options) כמו שהעורך מצפה לו
+      const C = (o) => ({ headline: null, subline: null, cta: null, badge: null, template: null, font: null, color: null, aspect: null, image: null, logo_show: null, logo_pos: null, logo_size: null, ...o });
+      let j;
+      if (/כיוונים|רעיונות|תציע/.test(req2)) j = { reply: "הנה 3 כיוונים, תבחר אחד:", changes: null, options: [
+        { label: "מחיר", changes: C({ headline: "2 ב-40 רק בשישי", template: "gradient" }) },
+        { label: "יוקרה", changes: C({ headline: "נאפה בשבילך", font: "Frank Ruhl Libre", template: "minimal" }) },
+        { label: "דחיפות", changes: C({ headline: "נגמר עד הצהריים", color: "#B4442E" }) } ] };
+      else if (/יוקרתי/.test(req2)) j = { reply: "עברתי לפונט קלאסי ולתבנית נקייה.", changes: C({ font: "Frank Ruhl Libre", template: "minimal" }), options: [] };
+      else if (/כותרת/.test(req2)) j = { reply: "קיצרתי את הכותרת.", changes: C({ headline: "טרי מהתנור" }), options: [] };
+      else if (/סטורי/.test(req2)) j = { reply: "התאמתי לסטורי.", changes: C({ aspect: "9:16" }), options: [] };
+      else j = { reply: "הקריאות טובה. הייתי מגדיל קצת את הכותרת.", changes: null, options: [] };
+      out = reply([{ type: "text", text: JSON.stringify(j) }], "end_turn");
+    } else if (isToolResult) {
       const r = textOf(last.content);
       out = reply([{ type: "text", text: `✓ בוצע. ${r.slice(0, 120).replace(/\s+/g, " ")}` }], "end_turn");
     } else if (/קמפיין/.test(ask)) {
