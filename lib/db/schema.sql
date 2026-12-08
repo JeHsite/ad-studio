@@ -188,7 +188,7 @@ create table if not exists users (
   email text not null unique,
   name text not null,
   password_hash text not null,
-  role text not null default 'staff',        -- owner | staff
+  role text not null default 'staff',        -- owner | staff | client
   created_at timestamptz not null default now(),
   last_login_at timestamptz
 );
@@ -203,6 +203,10 @@ create table if not exists auth_tokens (
   used_at timestamptz,
   created_at timestamptz not null default now()
 );
+-- בעלי עסקים: נכנסים עם אימייל וסיסמה ורואים רק את העסק שלהם (role = client)
+alter table users add column if not exists business_id text references businesses(id) on delete cascade;
+alter table auth_tokens add column if not exists business_id text references businesses(id) on delete cascade;
+
 
 -- הגבלת ניסיונות (כניסה, שחזור, הרשמה) לפי IP / אימייל
 create table if not exists auth_attempts (

@@ -163,6 +163,13 @@ export async function startUpload(businessId: string, filename: string, mime: st
   return id;
 }
 
+/** העסק שההעלאה שייכת אליו (לבדיקת הרשאה) */
+export async function uploadBusiness(id: string): Promise<string | null> {
+  const db = await getDb();
+  const [r] = await db.query("select business_id from uploads where id = $1", [id]);
+  return r ? String(r.business_id) : null;
+}
+
 export async function appendUpload(id: string, chunk: Uint8Array): Promise<number> {
   const db = await getDb();
   const [r] = await db.query("update uploads set data = data || $2 where id = $1 and length(data) + $3 <= size returning length(data) as n", [id, chunk, chunk.byteLength]);

@@ -368,7 +368,7 @@ async function shot(p, name) {
   await step("חיבורים: שמירת הגדרות", async () => {
     await goTab("connections");
     await settle(p, 600);
-    const card = p.locator(".card", { hasText: "חיבורים והגדרות" }).first();
+    const card = p.locator(".card:not(.owner-access)", { hasText: "חיבורים והגדרות" }).first();
     await card.locator("button", { hasText: "שמור" }).click();
     await settle(p, 800);
     await checkPage(p, "connections-save");
@@ -752,6 +752,69 @@ async function shot(p, name) {
     const errs = Object.entries(cj).filter(([k, v]) => /error/.test(k) && v);
     assert(!errs.length, JSON.stringify(errs));
   });
+  // ---------- בעל העסק: הזמנה מכרטיס הלקוח, ורואה רק את העסק שלו ----------
+  let ownerLink = null;
+  await step("גישה לבעל העסק: הזמנה מחיבורים", async () => {
+    await p.goto(`${B}/dashboard/${biz}#connections`, { waitUntil: "networkidle" });
+    const card = p.locator(".owner-access");
+    await card.locator("input[type=email]").fill("owner-qa@example.com");
+    await card.locator("button[type=submit]").click();
+    await card.locator(".oa-link input").waitFor({ timeout: 10000 });
+    ownerLink = await card.locator(".oa-link input").inputValue();
+    assert(/\/signup\?invite=/.test(ownerLink), ownerLink);
+    await shot(p, "owner-access");
+  });
+  const own = await br.newContext({ viewport: { width: 1440, height: 900 } });
+  const op = await own.newPage();
+  watch(op, "owner");
+  op.__allow = [/\/api\/admin\/attention/];
+  await step("בעל העסק: הרשמה מהקישור ונכנס לעסק שלו", async () => {
+    await op.goto(ownerLink, { waitUntil: "networkidle" });
+    assert((await op.locator("h1, .auth-title").first().innerText()).includes("מאפיית השדה"), "שם העסק לא מופיע בהרשמה");
+    await op.fill("input[name=name]", "יוסי בעלים");
+    await op.fill("input[name=password]", "owner-qa-pass-1");
+    await op.click("button[type=submit]");
+    await op.waitForURL(new RegExp(`/dashboard/${biz}`), { timeout: 15000 });
+    await settle(op, 900);
+    await op.locator(".ask textarea").waitFor({ timeout: 10000 });
+    await op.screenshot({ path: path.join(OUT, "owner-home.png") });
+  });
+  await step("בעל העסק: בלי מסכי סוכנות, בלי עלויות, ובלי עסקים אחרים", async () => {
+    assert(!(await op.locator(".rail-bottom a", { hasText: "כל הלקוחות" }).count()), "רואה כל הלקוחות");
+    assert(!(await op.locator(".bizbar .chip", { hasText: "עלות" }).count()), "רואה עלות");
+    await op.goto(`${B}/dashboard`, { waitUntil: "networkidle" });
+    assert(op.url().includes(`/dashboard/${biz}`), `לא הופנה לעסק שלו: ${op.url()}`);
+    await op.goto(`${B}/dashboard/team`, { waitUntil: "networkidle" });
+    assert(op.url().includes(`/dashboard/${biz}`), "נכנס לצוות");
+    const st = await op.evaluate(async () => {
+      const all = await (await fetch("/api/admin/businesses")).json();
+      const att = (await fetch("/api/admin/attention")).status;
+      return { n: all.businesses.length, att };
+    });
+    assert(st.n === 1 && st.att === 403, JSON.stringify(st));
+    await op.goto(`${B}/dashboard/${biz}#connections`, { waitUntil: "networkidle" });
+    await settle(op, 500);
+    assert(!(await op.locator(".owner-access").count()), "רואה את ניהול הגישה");
+    await op.goto(`${B}/dashboard/${biz}#file`, { waitUntil: "networkidle" });
+    await settle(op, 500);
+    await checkPage(op, "owner-file");
+    await op.goto(`${B}/studio`, { waitUntil: "networkidle" });
+    await settle(op, 700);
+    await checkPage(op, "owner-studio");
+  });
+  await step("בעל העסק: ביטול בקשת אישור מהמסך", async () => {
+    await op.goto(`${B}/dashboard/${biz}#approvals`, { waitUntil: "networkidle" });
+    await settle(op, 700);
+    const rows = op.locator("tr", { has: op.locator("button", { hasText: "ביטול" }) });
+    const before = await rows.count();
+    assert(before > 0, "אין בקשות ממתינות");
+    await rows.first().locator("button", { hasText: "ביטול" }).click();
+    await op.waitForFunction((n) => document.querySelectorAll("tr button.ghost.sm").length < n * 2, before, { timeout: 30000 }).catch(() => {});
+    await settle(op, 800);
+    assert((await rows.count()) === before - 1, `עדיין ${await rows.count()} מתוך ${before}`);
+  });
+  await own.close();
+
   await step("יציאה", async () => {
     await p.goto(`${B}/dashboard`, { waitUntil: "networkidle" });
     await p.locator(".rail-bottom form button").click();

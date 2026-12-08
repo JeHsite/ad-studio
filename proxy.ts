@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { SESSION_COOKIE, verifySessionToken } from "./lib/session";
+import { SESSION_COOKIE, readSessionToken } from "./lib/session";
+import { clientMayRequest } from "./lib/access";
 
 /**
  * הגנה על הדשבורד והסטודיו: משתמש מחובר (עוגייה חתומה), או Basic Auth (admin + ADMIN_PASSWORD) לסקריפטים.
@@ -14,6 +15,7 @@ export function proxy(req: NextRequest) {
   const headers = new Headers(req.headers);
   headers.delete("x-admin-ok");
   headers.delete("x-user-id");
+  headers.delete("x-client-biz");
   const pass = process.env.ADMIN_PASSWORD;
   const path = req.nextUrl.pathname;
   const isFiles = path.startsWith("/api/files/");
@@ -30,12 +32,20 @@ export function proxy(req: NextRequest) {
   if (PUBLIC_EXACT.has(path) || PUBLIC_PREFIX.some((p) => path.startsWith(p))) return NextResponse.next({ request: { headers } });
   if (signedFile) return NextResponse.next({ request: { headers } }); // החתימה נבדקת ב-route
 
-  // משתמש מחובר (עוגייה חתומה עם מזהה המשתמש)
-  const uid = verifySessionToken(req.cookies.get(SESSION_COOKIE)?.value);
-  if (uid) {
+  // משתמש מחובר (עוגייה חתומה עם מזהה המשתמש, ולבעל עסק גם העסק שלו)
+  const sess = readSessionToken(req.cookies.get(SESSION_COOKIE)?.value);
+  if (sess && !sess.biz) {
     headers.set("x-admin-ok", "1");
-    headers.set("x-user-id", uid);
+    headers.set("x-user-id", sess.uid);
     return NextResponse.next({ request: { headers } });
+  }
+  if (sess?.biz) {
+    // בעל עסק: רק העסק שלו, וחסום כברירת מחדל (lib/access.ts)
+    headers.set("x-user-id", sess.uid);
+    headers.set("x-client-biz", sess.biz);
+    if (clientMayRequest(path, req.method, sess.biz)) return NextResponse.next({ request: { headers } });
+    if (!path.startsWith("/api/")) return NextResponse.redirect(new URL(`/dashboard/${sess.biz}`, req.url));
+    return NextResponse.json({ error: "אין לך גישה לזה" }, { status: 403 });
   }
 
   // מפתח ניהול לסקריפטים: Basic Auth עם admin + ADMIN_PASSWORD

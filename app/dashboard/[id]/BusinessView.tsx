@@ -11,6 +11,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { AssetInfo, Business, Campaign, ChatMessage, Lead, PendingAction, ScheduledPost, Task } from "@/lib/db/repo";
 import { LogoCard } from "./LogoKit";
 import { BusinessHome } from "./BusinessHome";
+import { isClient, useMe } from "../../_brand/useMe";
+import { OwnerAccess } from "./OwnerAccess";
 
 interface Data {
   business: Business;
@@ -70,10 +72,14 @@ const fmt = (iso: string) => new Date(iso).toLocaleString("he-IL", { dateStyle: 
 
 const HASH_TABS: Record<string, Tab> = { home: "home", chat: "chat", create: "create", video: "create", products: "products", campaigns: "campaigns", approvals: "approvals", content: "content", leads: "leads", file: "file", logo: "file", connections: "connections", tasks: "tasks", log: "log" };
 const tabFromHash = (h: string): Tab | null => HASH_TABS[h.replace(/^#/, "")] ?? null;
+/** אזורים של הסוכנות בלבד: בעל עסק לא רואה אותם (וגם השרת חוסם את הפעולות שבהם) */
+const AGENCY_TABS: Tab[] = ["connections", "tasks", "log"];
 
 export function BusinessView({ id, agentName }: { id: string; agentName: string }) {
   const [data, setData] = useState<Data | null>(null);
-  const [tab, setTab] = useState<Tab>(() => (typeof window !== "undefined" ? tabFromHash(window.location.hash) ?? "home" : "home"));
+  const me = useMe();
+  const client = isClient(me);
+  const [rawTab, setTab] = useState<Tab>(() => (typeof window !== "undefined" ? tabFromHash(window.location.hash) ?? "home" : "home"));
   // קישורים כמו #products או #create מחליפים טאב גם בלי טעינה מחדש
   useEffect(() => {
     const onHash = () => {
@@ -141,8 +147,10 @@ export function BusinessView({ id, agentName }: { id: string; agentName: string 
       </main>
     );
   const b = data.business;
+  const tab: Tab = client && AGENCY_TABS.includes(rawTab) ? "home" : rawTab;
   const openApprovals = data.pending.filter((p) => p.status === "pending").length;
-  const group = GROUPS.find((g) => g.tabs.some(([t]) => t === tab)) ?? GROUPS[0];
+  const found = GROUPS.find((g) => g.tabs.some(([t]) => t === tab)) ?? GROUPS[0];
+  const group = client ? { tabs: found.tabs.filter(([t]) => !AGENCY_TABS.includes(t)) } : found;
 
   return (
     <main className="wrap">
@@ -150,9 +158,9 @@ export function BusinessView({ id, agentName }: { id: string; agentName: string 
         {b.profile.logo_asset_id ? <img className="av" src={`/api/files/${b.profile.logo_asset_id}`} alt="" width={44} height={44} /> : <span className="av" style={{ background: b.profile.brand_color ?? "#111a1b", color: "#fff" }} aria-hidden>{b.name.trim().charAt(0)}</span>}
         <h1>{b.name}</h1>
         <div className="chips">
-          <span className="chip">{b.settings.package === "premium" ? "פרימיום" : "בסיסית"}</span>
+          {!client && <span className="chip">{b.settings.package === "premium" ? "פרימיום" : "בסיסית"}</span>}
           <span className={`chip ${b.meta.ad_account_id ? "ok" : "warn"}`}>{b.meta.ad_account_id ? "פייסבוק ואינסטגרם מחוברים" : "פייסבוק לא מחובר"}</span>
-          <span className="chip" title={`${data.usage.turns} תורות שיחה החודש`}>עלות החודש ₪{(data.usage.total_usd * data.usd_ils).toFixed(2)}</span>
+          {!client && <span className="chip" title={`${data.usage.turns} תורות שיחה החודש`}>עלות החודש ₪{(data.usage.total_usd * data.usd_ils).toFixed(2)}</span>}
         </div>
       </div>
 
@@ -168,7 +176,7 @@ export function BusinessView({ id, agentName }: { id: string; agentName: string 
       )}
       {group.tabs.length === 1 && <div style={{ height: 18 }} />}
 
-      {tab === "home" && <BusinessHome business={b} pending={data.pending} leads={data.leads} campaigns={data.campaigns} assets={data.assets} deals={data.deals} />}
+      {tab === "home" && <BusinessHome business={b} pending={data.pending} leads={data.leads} campaigns={data.campaigns} assets={data.assets} deals={data.deals} agency={!client} />}
       {tab === "chat" && <Chat data={data} agentName={agentName} onUpdate={(messages) => { setData({ ...data, messages }); load(); }} />}
       {tab === "file" && <BusinessFile data={data} onSaved={load} />}
       {tab === "products" && <ProductsTab businessId={b.id} website={b.profile.links?.website} />}
@@ -177,7 +185,7 @@ export function BusinessView({ id, agentName }: { id: string; agentName: string 
           <h2>בקשות אישור</h2>
           {data.pending.length === 0 ? <p className="muted">אין עדיין.</p> : (
             <table className="t">
-              <thead><tr><th>מתי</th><th>סוג</th><th>סטטוס</th><th>פרטים</th></tr></thead>
+              <thead><tr><th>מתי</th><th>סוג</th><th>סטטוס</th><th>פרטים</th><th></th></tr></thead>
               <tbody>
                 {data.pending.map((p) => (
                   <tr key={p.id}>
@@ -185,6 +193,7 @@ export function BusinessView({ id, agentName }: { id: string; agentName: string 
                     <td>{TYPE_HE[p.type] ?? p.type}</td>
                     <td><span className={`chip ${p.status === "executed" ? "ok" : p.status === "failed" ? "no" : ""}`}>{STATUS_HE[p.status]}</span></td>
                     <td className="small">{String((p.payload as { name?: string; text?: string; campaign_name?: string }).name ?? (p.payload as { campaign_name?: string }).campaign_name ?? (p.payload as { text?: string }).text?.slice(0, 80) ?? "")}{p.result?.error ? <div className="err">{String(p.result.error)}</div> : null}</td>
+                    <td>{p.status === "pending" && <Decide businessId={b.id} actionId={p.id} onDone={load} />}</td>
                   </tr>
                 ))}
               </tbody>
@@ -253,6 +262,7 @@ export function BusinessView({ id, agentName }: { id: string; agentName: string 
       {tab === "log" && <BusinessAudit businessId={b.id} />}
       {tab === "connections" && (
         <>
+          <OwnerAccess business={b} />
           <Onboarding business={b} onPickAsset={load} />
           <SocialCard businessId={b.id} />
           <Connections key={JSON.stringify(b.meta)} business={b} onSaved={load} />
@@ -700,3 +710,35 @@ function Onboarding({ business, onPickAsset }: { business: Business; onPickAsset
     </div>
   );
 }
+
+/**
+ * אישור או ביטול מהמסך: אותה דרך בדיוק כמו כפתור בוואטסאפ (approve:/reject:), כך שהקוד מבצע
+ * בדיוק את הטיוטה שהוצגה, לחיצה כפולה לא מפעילה פעמיים, והשרת בודק שהבקשה שייכת לעסק.
+ */
+function Decide({ businessId, actionId, onDone }: { businessId: string; actionId: string; onDone: () => void }) {
+  const [busy, setBusy] = useState<"approve" | "reject" | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  async function go(verb: "approve" | "reject") {
+    if (verb === "approve" && !confirm("לאשר? סער יבצע בדיוק את מה שבטיוטה.")) return;
+    setBusy(verb);
+    setErr(null);
+    const f = new FormData();
+    f.set("business_id", businessId);
+    f.set("button_id", `${verb}:${actionId}`);
+    f.set("button_title", verb === "approve" ? "✅ אשר" : "✖️ בטל");
+    const r = await fetch("/api/admin/simulate", { method: "POST", body: f }).catch(() => null);
+    setBusy(null);
+    if (!r?.ok) return setErr("לא הצליח. נסו שוב או דרך סער");
+    dispatchEvent(new Event("saar:messages"));
+    onDone();
+  }
+  return (
+    <span className="row" style={{ gap: 6, flexWrap: "nowrap" }}>
+      <button type="button" className="sm" disabled={!!busy} onClick={() => go("approve")}>{busy === "approve" ? "מאשר…" : "אישור"}</button>
+      <button type="button" className="ghost sm" disabled={!!busy} onClick={() => go("reject")}>{busy === "reject" ? "מבטל…" : "ביטול"}</button>
+      <button type="button" className="quiet sm" onClick={() => dispatchEvent(new CustomEvent("saar:open", { detail: { text: `אני רוצה לשנות משהו בבקשה ${actionId}: `, businessId } }))}>שינוי</button>
+      {err && <span className="err small">{err}</span>}
+    </span>
+  );
+}
+

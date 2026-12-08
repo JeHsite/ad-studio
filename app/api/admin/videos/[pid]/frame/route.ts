@@ -1,3 +1,4 @@
+import { denyOtherBusiness } from "@/lib/access";
 import * as repo from "@/lib/db/repo";
 import * as vrepo from "@/lib/db/video-repo";
 import { renderDeps, withLogo } from "@/lib/video/pipeline";
@@ -13,6 +14,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ pid: str
   const project = await vrepo.getVideoProject(pid);
   const business = project ? await repo.getBusiness(project.business_id) : null;
   if (!project || !business) return new Response("not found", { status: 404 });
+  const deny = denyOtherBusiness(req, business.id);
+  if (deny) return deny;
   try {
     const deps = await withLogo(business, renderDeps(business));
     const png = await renderSceneFrame(project.spec, scene, deps);

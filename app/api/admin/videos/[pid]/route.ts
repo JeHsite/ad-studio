@@ -1,3 +1,4 @@
+import { denyOtherBusiness } from "@/lib/access";
 import { actorFrom, audit } from "@/lib/audit";
 import { NextResponse } from "next/server";
 import { Outbox, sendProactive } from "@/lib/channels/outbox";
@@ -18,10 +19,12 @@ async function load(pid: string) {
   return { project, business };
 }
 
-export async function GET(_req: Request, { params }: Ctx) {
+export async function GET(req: Request, { params }: Ctx) {
   const { pid } = await params;
   const { project } = await load(pid);
   if (!project) return NextResponse.json({ error: "לא נמצא" }, { status: 404 });
+  const deny = denyOtherBusiness(req, project.business_id);
+  if (deny) return deny;
   return NextResponse.json({ project, total: timeline(project.spec).total });
 }
 
@@ -30,6 +33,8 @@ export async function PUT(req: Request, { params }: Ctx) {
   const { pid } = await params;
   const { project, business } = await load(pid);
   if (!project || !business) return NextResponse.json({ error: "לא נמצא" }, { status: 404 });
+  const deny = denyOtherBusiness(req, business.id);
+  if (deny) return deny;
   const body = (await req.json()) as { spec?: VideoSpec; ops?: EditOp[]; title?: string };
   try {
     if (body.title) await vrepo.updateVideoProject(pid, { title: body.title });
@@ -55,6 +60,8 @@ export async function POST(req: Request, { params }: Ctx) {
   const { pid } = await params;
   const { project, business } = await load(pid);
   if (!project || !business) return NextResponse.json({ error: "לא נמצא" }, { status: 404 });
+  const deny = denyOtherBusiness(req, business.id);
+  if (deny) return deny;
   const { action, critic } = (await req.json()) as { action: "render" | "undo" | "approve" | "send"; critic?: boolean };
   if (action === "render") {
     const r = await buildVideo(business, pid, { critic: !!critic, waitAiMs: 120_000 });

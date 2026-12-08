@@ -42,6 +42,7 @@ export function BusinessHome({
   assets,
   deals,
   greeting,
+  agency = true,
 }: {
   business: Business;
   pending: PendingAction[];
@@ -50,6 +51,8 @@ export function BusinessHome({
   assets: AssetInfo[];
   deals: { total: number; won: number; lost: number; revenue: number };
   greeting?: string;
+  /** false = בעל העסק מחובר: בלי מסכי הסוכנות (חיבורים) */
+  agency?: boolean;
 }) {
   const [text, setText] = useState("");
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -156,7 +159,11 @@ export function BusinessHome({
                   <b>לחבר את פייסבוק ואינסטגרם</b>
                   <p>בלי החיבור סער יכול להכין מודעות, אבל לא להעלות קמפיינים.</p>
                   <div className="att-acts">
-                    <NavLink className="btn sm" href={`/dashboard/${business.id}#connections`}>לחיבור</NavLink>
+                    {agency ? (
+                      <NavLink className="btn sm" href={`/dashboard/${business.id}#connections`}>לחיבור</NavLink>
+                    ) : (
+                      <button type="button" className="btn sm" onClick={() => ask("איך מחברים את הפייסבוק והאינסטגרם שלי?")}>סער ידריך אותי</button>
+                    )}
                   </div>
                 </div>
               </div>

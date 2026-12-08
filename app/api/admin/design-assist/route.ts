@@ -1,3 +1,4 @@
+import { denyOtherBusiness } from "@/lib/access";
 import { NextResponse } from "next/server";
 import { getProduct } from "@/lib/catalog";
 import * as repo from "@/lib/db/repo";
@@ -20,6 +21,8 @@ export async function POST(req: Request) {
   } | null;
   const business = body?.business_id ? await repo.getBusiness(body.business_id) : null;
   if (!business) return NextResponse.json({ error: "עסק לא נמצא" }, { status: 404 });
+  const deny = denyOtherBusiness(req, business.id);
+  if (deny) return deny;
   const message = String(body?.message ?? "").trim();
   if (!message) return NextResponse.json({ error: "הודעה ריקה" }, { status: 400 });
   if (!body?.spec?.overlay) return NextResponse.json({ error: "חסר העיצוב הנוכחי" }, { status: 400 });

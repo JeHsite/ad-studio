@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { countUsers, peekToken } from "@/lib/auth";
+import { getBusiness } from "@/lib/db/repo";
 import { AuthShell } from "../_brand/AuthShell";
 import { SignupForm } from "./SignupForm";
 
@@ -10,6 +11,8 @@ export default async function SignupPage({ searchParams }: { searchParams: Promi
   const { invite = "" } = await searchParams;
   const first = (await countUsers()) === 0;
   const inv = !first && invite ? await peekToken(invite, "invite") : null;
+  // הזמנה של בעל עסק (מכרטיס הלקוח) ולא של איש צוות
+  const biz = inv?.business_id ? await getBusiness(inv.business_id) : null;
   const footer = (
     <>
       <span>כבר יש לך חשבון? <Link href="/login">כניסה</Link></span>
@@ -25,8 +28,8 @@ export default async function SignupPage({ searchParams }: { searchParams: Promi
   }
   return (
     <AuthShell
-      title={first ? "יצירת החשבון הראשון" : "הצטרפות לצוות"}
-      sub={first ? "פעם ראשונה כאן: בוחרים אימייל וסיסמה אישית, ובשדה \"קוד הקמה\" מקלידים את הסיסמה שהגדרת ב-Vercel (ADMIN_PASSWORD). מעכשיו נכנסים עם האימייל והסיסמה החדשה." : "נשאר רק לבחור שם וסיסמה."}
+      title={first ? "יצירת החשבון הראשון" : biz ? `הכניסה שלך ל${biz.name}` : "הצטרפות לצוות"}
+      sub={biz ? "בוחרים שם וסיסמה, ומשם רואים לידים ותוצאות, מאשרים מודעות ומדברים עם סער." : first ? "פעם ראשונה כאן: בוחרים אימייל וסיסמה אישית, ובשדה \"קוד הקמה\" מקלידים את הסיסמה שהגדרת ב-Vercel (ADMIN_PASSWORD). מעכשיו נכנסים עם האימייל והסיסמה החדשה." : "נשאר רק לבחור שם וסיסמה."}
       footer={footer}
     >
       <SignupForm first={first} invite={invite} inviteEmail={inv?.email ?? null} />

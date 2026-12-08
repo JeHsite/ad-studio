@@ -1,3 +1,4 @@
+import { denyOtherBusiness } from "@/lib/access";
 import { actorFrom, audit } from "@/lib/audit";
 import { NextResponse } from "next/server";
 import { setLeadStatus } from "@/lib/agent/leads";
@@ -11,6 +12,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   const { status, deal_value } = (await req.json()) as { status?: "won" | "lost" | "open"; deal_value?: number | null };
   const lead = await repo.getLead(id);
   if (!lead) return NextResponse.json({ error: "ליד לא נמצא" }, { status: 404 });
+  const deny = denyOtherBusiness(req, lead.business_id);
+  if (deny) return deny;
   const business = await repo.getBusiness(lead.business_id);
   if (!business || !status) return NextResponse.json({ error: "בקשה לא תקינה" }, { status: 400 });
   const r = await setLeadStatus(business, id, status, deal_value === undefined ? undefined : deal_value);

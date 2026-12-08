@@ -1,3 +1,5 @@
+import { revokedClient } from "@/lib/access-server";
+import { denyOtherBusiness } from "@/lib/access";
 import { NextResponse } from "next/server";
 import { handleMessage, type IncomingMessage } from "@/lib/agent/router";
 import * as repo from "@/lib/db/repo";
@@ -12,6 +14,10 @@ export const maxDuration = 300;
 export async function POST(req: Request) {
   const form = await req.formData();
   const businessId = String(form.get("business_id") ?? "");
+  const deny = denyOtherBusiness(req, businessId);
+  if (deny) return deny;
+  const gone = await revokedClient(req);
+  if (gone) return gone;
   const business = await repo.getBusiness(businessId);
   if (!business) return NextResponse.json({ error: "עסק לא נמצא" }, { status: 404 });
 
@@ -33,6 +39,8 @@ export async function POST(req: Request) {
 /** ההודעות האחרונות עם סער (לחלון הצף) */
 export async function GET(req: Request) {
   const businessId = new URL(req.url).searchParams.get("business_id") ?? "";
+  const deny = denyOtherBusiness(req, businessId);
+  if (deny) return deny;
   if (!(await repo.getBusiness(businessId))) return NextResponse.json({ error: "עסק לא נמצא" }, { status: 404 });
   return NextResponse.json({ messages: await repo.recentMessages(businessId, 80) });
 }

@@ -1,6 +1,7 @@
+import { denyOtherBusiness } from "@/lib/access";
 import { NextResponse } from "next/server";
 import * as repo from "@/lib/db/repo";
-import { appendUpload, finishUpload } from "@/lib/db/video-repo";
+import { appendUpload, finishUpload, uploadBusiness } from "@/lib/db/video-repo";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -8,6 +9,8 @@ export const maxDuration = 120;
 /** חלק אחד (גוף הבקשה = בייטים גולמיים, עד 3.5MB) */
 export async function PUT(req: Request, { params }: { params: Promise<{ uid: string }> }) {
   const { uid } = await params;
+  const deny = denyOtherBusiness(req, await uploadBusiness(uid));
+  if (deny) return deny;
   const chunk = new Uint8Array(await req.arrayBuffer());
   if (chunk.byteLength > 4_000_000) return NextResponse.json({ error: "חלק גדול מדי" }, { status: 413 });
   try {
@@ -18,8 +21,10 @@ export async function PUT(req: Request, { params }: { params: Promise<{ uid: str
 }
 
 /** סיום: סרטון מוקטן ונשמר כחומר גלם לעורך, תמונה נשמרת כמו שתמונה מוואטסאפ נשמרת */
-export async function POST(_req: Request, { params }: { params: Promise<{ uid: string }> }) {
+export async function POST(req: Request, { params }: { params: Promise<{ uid: string }> }) {
   const { uid } = await params;
+  const deny = denyOtherBusiness(req, await uploadBusiness(uid));
+  if (deny) return deny;
   try {
     const up = await finishUpload(uid);
     if (!up) return NextResponse.json({ error: "ההעלאה לא נמצאה" }, { status: 404 });

@@ -1,3 +1,4 @@
+import { denyOtherBusiness } from "@/lib/access";
 import { NextResponse } from "next/server";
 import * as repo from "@/lib/db/repo";
 import * as vrepo from "@/lib/db/video-repo";
@@ -15,6 +16,8 @@ export const maxDuration = 300;
 /** רשימת הסרטונים של עסק + כל מה שהעורך צריך: פורמטים, חומרים, מכסת AI, מה נלמד */
 export async function GET(req: Request) {
   const id = new URL(req.url).searchParams.get("business_id");
+  const deny = denyOtherBusiness(req, id);
+  if (deny) return deny;
   const business = id ? await repo.getBusiness(id) : null;
   if (!business) return NextResponse.json({ error: "עסק לא נמצא" }, { status: 404 });
   const [projects, assets, used] = await Promise.all([vrepo.listVideoProjects(business.id), repo.listAssets(business.id), vrepo.aiClipsThisMonth(business.id)]);
@@ -48,6 +51,8 @@ export async function POST(req: Request) {
   };
   body.idea = String(body.idea ?? "").trim();
   const business = await repo.getBusiness(body.business_id);
+  const deny = denyOtherBusiness(req, business?.id);
+  if (deny) return deny;
   if (!business) return NextResponse.json({ error: "עסק לא נמצא" }, { status: 404 });
   if (!FORMATS[body.format]) return NextResponse.json({ error: "פורמט לא מוכר" }, { status: 400 });
   try {

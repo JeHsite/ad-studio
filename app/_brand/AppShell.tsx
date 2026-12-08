@@ -93,6 +93,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setPick(false);
   }, [path, hash]);
 
+  // בזמן טעינה מציגים כמו לסוכנות; לבעל עסק השרת ממילא חוסם את המסכים האלה
   const agency = me?.role !== "client";
   const area = (h: string) => (curId ? `/dashboard/${curId}${h ? `#${h}` : ""}` : "/dashboard");
   const onBiz = !!routeBiz && path === `/dashboard/${routeBiz}`;
@@ -111,9 +112,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           { label: "כל הלקוחות", icon: "grid", href: "/dashboard", on: path === "/dashboard" },
           { label: "צוות", icon: "user", href: "/dashboard/team", on: path.startsWith("/dashboard/team") },
           { label: "הגדרות", icon: "settings", href: "/dashboard/setup", on: path.startsWith("/dashboard/setup") },
+          { label: "מדריך", icon: "book", href: "/dashboard/guide", on: path.startsWith("/dashboard/guide") },
         ]
       : []),
-    { label: "מדריך", icon: "book", href: "/dashboard/guide", on: path.startsWith("/dashboard/guide") },
   ];
 
   function choose(id: string) {

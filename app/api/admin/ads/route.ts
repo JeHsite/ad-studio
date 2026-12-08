@@ -1,3 +1,4 @@
+import { denyOtherBusiness } from "@/lib/access";
 import { NextResponse } from "next/server";
 import { actorFrom, audit } from "@/lib/audit";
 import { normalizePlacement, type Aspect, type FontFamily, type LogoPlacement, type Overlay, type Template } from "@/lib/compose-core";
@@ -23,6 +24,8 @@ export async function GET(req: Request) {
   const id = new URL(req.url).searchParams.get("business_id") ?? "";
   const b = await repo.getBusiness(id);
   if (!b) return NextResponse.json({ error: "עסק לא נמצא" }, { status: 404 });
+  const deny = denyOtherBusiness(req, b.id);
+  if (deny) return deny;
   const [ads, uploads] = await Promise.all([repo.listAssets(b.id, "ad"), repo.listAssets(b.id, "upload")]);
   return NextResponse.json({
     brand: {
@@ -41,6 +44,8 @@ export async function POST(req: Request) {
   const { business_id, spec } = (await req.json()) as { business_id?: string; spec?: AdSpec };
   const b = business_id ? await repo.getBusiness(business_id) : null;
   if (!b || !spec) return NextResponse.json({ error: "בקשה לא תקינה" }, { status: 400 });
+  const deny = denyOtherBusiness(req, b.id);
+  if (deny) return deny;
   let image = null;
   try {
     // תמונה מהתיק שהגיעה ככתובת פנימית (למשל מוצר שתמונתו נשמרה אצלנו): טוענים ישר מהתיק של אותו עסק

@@ -1,3 +1,4 @@
+import { denyOtherBusiness } from "@/lib/access";
 import { NextResponse } from "next/server";
 import { actorFrom, audit } from "@/lib/audit";
 import * as repo from "@/lib/db/repo";
@@ -8,6 +9,8 @@ export const runtime = "nodejs";
 /** החשבונות המחוברים של הלקוח ברשתות */
 export async function GET(req: Request) {
   const id = new URL(req.url).searchParams.get("business_id") ?? "";
+  const deny = denyOtherBusiness(req, id);
+  if (deny) return deny;
   const b = await repo.getBusiness(id);
   if (!b) return NextResponse.json({ error: "עסק לא נמצא" }, { status: 404 });
   try {
@@ -21,6 +24,8 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const body = (await req.json()) as { business_id?: string; action?: string; platform?: string; account_id?: string };
   const b = body.business_id ? await repo.getBusiness(body.business_id) : null;
+  const deny = denyOtherBusiness(req, b?.id);
+  if (deny) return deny;
   if (!b) return NextResponse.json({ error: "עסק לא נמצא" }, { status: 404 });
   try {
     if (body.action === "connect" && (SOCIAL_PLATFORMS as readonly string[]).includes(body.platform ?? "")) {

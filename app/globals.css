@@ -1076,3 +1076,10 @@ table.t tbody tr:hover { background: var(--hover); }
 a.att { color: var(--ink); text-decoration: none; transition: border-color .15s, box-shadow .15s; }
 a.att:hover { border-color: var(--line-strong); box-shadow: var(--shadow-lg); text-decoration: none; }
 @media (max-width: 899px) { .bizbar > .av, .bizbar > h1 { display: none; } }
+/* ── כניסה של בעל העסק ── */
+.owner-access h2 { display: flex; align-items: center; gap: 8px; }
+.oa-list { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 8px; }
+.oa-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; }
+.oa-who { display: grid; flex: 1 1 200px; }
+.oa-acts { display: flex; gap: 6px; }
+.oa-link { margin-top: 12px; padding: 12px; border-radius: 12px; background: var(--mint-soft); }
