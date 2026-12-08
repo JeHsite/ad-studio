@@ -8,6 +8,7 @@ import type { VideoProject } from "@/lib/db/video-repo";
 import type { QaReport } from "@/lib/video/qa";
 import { timeline, type Scene, type SceneKind, type VideoSpec } from "@/lib/video/spec";
 import { MediaThumb, uploadFile } from "../../VideoTab";
+import { Icon } from "../../../../_brand/Icon";
 
 const KIND: Record<SceneKind, string> = { clip: "סרטון", image: "תמונה", ai: "קטע AI", title: "כותרת", end: "סיום" };
 const MOODS: Record<string, string> = { energetic: "אנרגטית", calm: "רגועה", luxury: "יוקרתית", happy: "שמחה", emotional: "מרגשת", none: "בלי מוזיקה" };
@@ -15,12 +16,12 @@ const newId = () => `s${Date.now().toString(36)}${Math.random().toString(36).sli
 
 type Tool = "media" | "text" | "scene" | "audio" | "style" | "saar";
 const TOOLS: { id: Tool; icon: string; label: string }[] = [
-  { id: "media", icon: "🖼️", label: "מדיה" },
-  { id: "text", icon: "🔤", label: "טקסט" },
-  { id: "scene", icon: "✂️", label: "סצנה" },
-  { id: "audio", icon: "🎵", label: "אודיו" },
-  { id: "style", icon: "🎨", label: "סגנון" },
-  { id: "saar", icon: "✨", label: "סער" },
+  { id: "media", icon: "image", label: "מדיה" },
+  { id: "text", icon: "type", label: "טקסט" },
+  { id: "scene", icon: "scissors", label: "סצנה" },
+  { id: "audio", icon: "music", label: "אודיו" },
+  { id: "style", icon: "palette", label: "סגנון" },
+  { id: "saar", icon: "spark", label: "סער" },
 ];
 const thumbOf = (a?: AssetInfo) => (a ? (a.mime.startsWith("video/") ? (a.meta.poster_asset_id as string | undefined) : a.id) : undefined);
 
@@ -216,8 +217,8 @@ export function VideoEditor({ businessId, projectId }: { businessId: string; pro
         <div className="ed-actions">
           <button type="button" className="ghost sm" disabled={!!busy || !project.history?.length} onClick={() => action("undo")} title="ביטול (Ctrl+Z)">↶</button>
           <button type="button" className="ghost sm" disabled={!!busy || !showRendered} onClick={() => action("send")} title="שליחה לבעל העסק בוואטסאפ">📱 לבעל העסק</button>
-          <button type="button" className="ghost sm" disabled={!!busy || !showRendered} onClick={() => saar(`תפרסם את הסרטון "${project.title}" (video_asset_id: ${project.output_asset_id}) ב`)} title="סער מכין פוסט ושולח לאישור">📣 פרסום</button>
-          <button type="button" className="sm ed-primary" disabled={!!busy} onClick={() => action("render")} title="Ctrl+Enter">🎬 {project.output_asset_id ? (outdated ? "ייצוא מחדש" : "ייצוא שוב") : "ייצוא"}</button>
+          <button type="button" className="ghost sm" disabled={!!busy || !showRendered} onClick={() => saar(`תפרסם את הסרטון "${project.title}" (video_asset_id: ${project.output_asset_id}) ב`)} title="סער מכין פוסט ושולח לאישור"><Icon name="megaphone" size={15} /> פרסום</button>
+          <button type="button" className="sm ed-primary" disabled={!!busy} onClick={() => action("render")} title="Ctrl+Enter"><Icon name="video" size={15} /> {project.output_asset_id ? (outdated ? "ייצוא מחדש" : "ייצוא שוב") : "ייצוא"}</button>
         </div>
       </header>
 
@@ -225,7 +226,7 @@ export function VideoEditor({ businessId, projectId }: { businessId: string; pro
         <nav className="ed-rail" aria-label="כלים">
           {TOOLS.map((t) => (
             <button key={t.id} type="button" className={tool === t.id ? "on" : ""} onClick={() => setTool(t.id)} aria-pressed={tool === t.id}>
-              <span aria-hidden>{t.icon}</span>
+              <span aria-hidden><Icon name={t.icon} size={20} /></span>
               {t.label}
             </button>
           ))}
@@ -238,7 +239,7 @@ export function VideoEditor({ businessId, projectId }: { businessId: string; pro
               <p className="small muted">לחיצה מחליפה את החומר בסצנה {sel + 1}. ＋ מוסיף סצנה חדשה.</p>
               <label className="btn-file sm" style={{ justifySelf: "start" }}>
                 <input type="file" accept="video/*,image/*" hidden onChange={(e) => uploadAndUse(e.target.files)} />
-                ⬆ העלאה מהמחשב / מהטלפון
+                העלאה מהמחשב / מהטלפון
               </label>
               <div className="ed-grid">
                 {media.map((m) => (
@@ -358,7 +359,7 @@ export function VideoEditor({ businessId, projectId }: { businessId: string; pro
               )}
               <div className="row" style={{ gap: 6 }}>
                 <button type="button" className="ghost sm" onClick={duplicate}>⧉ שכפול</button>
-                <button type="button" className="ghost sm" disabled={n < 2} onClick={removeScene}>🗑 מחיקה</button>
+                <button type="button" className="ghost sm" disabled={n < 2} onClick={removeScene}>מחיקה</button>
               </div>
             </>
           )}
@@ -403,10 +404,10 @@ export function VideoEditor({ businessId, projectId }: { businessId: string; pro
               {qa && (
                 <div className="ed-qa">
                   <b>בדיקת איכות: {qa.critic?.score ?? qa.score}/100</b>
-                  {qa.fixed?.map((f) => <div key={f}>🔧 {f}</div>)}
-                  {qa.critic?.applied?.map((f) => <div key={f}>✨ {f}</div>)}
-                  {qa.critic?.notes?.map((f) => <div key={f}>👁️ {f}</div>)}
-                  {qa.advice?.map((f) => <div key={f}>💡 {f}</div>)}
+                  {qa.fixed?.map((f) => <div key={f}>· {f}</div>)}
+                  {qa.critic?.applied?.map((f) => <div key={f}>· {f}</div>)}
+                  {qa.critic?.notes?.map((f) => <div key={f}>· {f}</div>)}
+                  {qa.advice?.map((f) => <div key={f}>· {f}</div>)}
                 </div>
               )}
             </>
@@ -414,7 +415,7 @@ export function VideoEditor({ businessId, projectId }: { businessId: string; pro
 
           {tool === "saar" && (
             <>
-              <h3>✨ סער</h3>
+              <h3><Icon name="spark" size={16} /> סער</h3>
               <button type="button" className="sm" onClick={() => dispatchEvent(new CustomEvent("saar:open", { detail: {} }))}>💬 לפתוח שיחה עם סער</button>
               <p className="small muted">אפשר לבקש מסער שינויים במילים. לחיצה פותחת אותו עם הבקשה מוכנה.</p>
               <div className="ed-saar">
@@ -451,7 +452,7 @@ export function VideoEditor({ businessId, projectId }: { businessId: string; pro
           <b>ציר זמן</b>
           <span>סצנה {sel + 1} מתוך {n}</span>
           <button type="button" onClick={duplicate} title="Ctrl+D">⧉ שכפול</button>
-          <button type="button" onClick={removeScene} disabled={n < 2} title="Delete">🗑 מחיקה</button>
+          <button type="button" onClick={removeScene} disabled={n < 2} title="Delete">מחיקה</button>
           <button type="button" className="mv" onClick={() => move(sel, sel - 1)} disabled={sel === 0}>→ קודם</button>
           <button type="button" className="mv" onClick={() => move(sel, sel + 1)} disabled={sel === n - 1}>אחר כך ←</button>
         </div>
@@ -496,7 +497,7 @@ export function VideoEditor({ businessId, projectId }: { businessId: string; pro
       <nav className="ed-tabbar" aria-label="כלים">
         {TOOLS.map((t) => (
           <button key={t.id} type="button" className={tool === t.id ? "on" : ""} onClick={() => setTool(t.id)}>
-            <span aria-hidden>{t.icon}</span>
+            <span aria-hidden><Icon name={t.icon} size={20} /></span>
             {t.label}
           </button>
         ))}

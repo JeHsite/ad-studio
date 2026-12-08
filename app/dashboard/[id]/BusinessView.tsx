@@ -10,6 +10,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AssetInfo, Business, Campaign, ChatMessage, Lead, PendingAction, ScheduledPost, Task } from "@/lib/db/repo";
 import { LogoCard } from "./LogoKit";
+import { BusinessHome } from "./BusinessHome";
 
 interface Data {
   business: Business;
@@ -25,8 +26,16 @@ interface Data {
   usd_ils: number;
 }
 
-const TABS = ["שיחה", "יצירה", "מוצרים", "לידים", "קמפיינים", "אישורים", "תוכן", "תיק עסק", "חיבורים", "משימות", "יומן"] as const;
-type Tab = (typeof TABS)[number];
+type Tab = "home" | "chat" | "create" | "products" | "campaigns" | "approvals" | "content" | "leads" | "file" | "connections" | "tasks" | "log";
+
+/** 6 אזורים (בתפריט הצד) במקום 11 לשוניות. בתוך אזור, ניווט משני קטן */
+const GROUPS: { tabs: [Tab, string][] }[] = [
+  { tabs: [["home", "בית"], ["chat", "השיחה המלאה"]] },
+  { tabs: [["create", "יצירות"], ["products", "מוצרים מהאתר"]] },
+  { tabs: [["campaigns", "קמפיינים"], ["approvals", "אישורים"], ["content", "לוח תוכן"]] },
+  { tabs: [["leads", "לידים"]] },
+  { tabs: [["file", "פרטי העסק"], ["connections", "חיבורים"], ["tasks", "משימות"], ["log", "יומן פעולות"]] },
+];
 
 const STATUS_HE: Record<string, string> = {
   pending: "ממתין",
@@ -59,17 +68,16 @@ function waText(text: string): React.ReactNode[] {
 
 const fmt = (iso: string) => new Date(iso).toLocaleString("he-IL", { dateStyle: "short", timeStyle: "short" });
 
-const HASH_TABS: Record<string, Tab> = { logo: "תיק עסק", file: "תיק עסק", video: "יצירה", create: "יצירה", products: "מוצרים", connections: "חיבורים", leads: "לידים", campaigns: "קמפיינים", approvals: "אישורים", log: "יומן", chat: "שיחה" };
+const HASH_TABS: Record<string, Tab> = { home: "home", chat: "chat", create: "create", video: "create", products: "products", campaigns: "campaigns", approvals: "approvals", content: "content", leads: "leads", file: "file", logo: "file", connections: "connections", tasks: "tasks", log: "log" };
 const tabFromHash = (h: string): Tab | null => HASH_TABS[h.replace(/^#/, "")] ?? null;
 
 export function BusinessView({ id, agentName }: { id: string; agentName: string }) {
   const [data, setData] = useState<Data | null>(null);
-  const [tab, setTab] = useState<Tab>(() => (typeof window !== "undefined" ? tabFromHash(window.location.hash) ?? "שיחה" : "שיחה"));
+  const [tab, setTab] = useState<Tab>(() => (typeof window !== "undefined" ? tabFromHash(window.location.hash) ?? "home" : "home"));
   // קישורים כמו #products או #create מחליפים טאב גם בלי טעינה מחדש
   useEffect(() => {
     const onHash = () => {
-      const t = tabFromHash(location.hash);
-      if (t) setTab(t);
+      setTab(tabFromHash(location.hash) ?? "home");
     };
     addEventListener("hashchange", onHash);
     return () => removeEventListener("hashchange", onHash);
@@ -134,49 +142,37 @@ export function BusinessView({ id, agentName }: { id: string; agentName: string 
     );
   const b = data.business;
   const openApprovals = data.pending.filter((p) => p.status === "pending").length;
+  const group = GROUPS.find((g) => g.tabs.some(([t]) => t === tab)) ?? GROUPS[0];
 
   return (
     <main className="wrap">
-      <nav className="small" style={{ margin: "4px 0 10px" }}>
-        <Link href="/dashboard">לקוחות</Link> <span className="muted">/ {b.name}</span>
-      </nav>
-      <div className="pagehead">
-        <div className="bizhead">
-          <span className="avatar lg" style={{ background: b.profile.brand_color ?? "#2a2f5c" }} aria-hidden>{b.name.trim().charAt(0)}</span>
-          <div>
-            <h1>{b.name}</h1>
-            <div className="bizmeta">
-              <span className="chip">{b.settings.package === "premium" ? "פרימיום" : "בסיסית"}</span>
-              <span className="chip" dir="ltr">{b.owner_phones.join(", ") || "אין מספר וואטסאפ"}</span>
-              <span className={`chip ${b.meta.ad_account_id ? "ok" : ""}`}>{b.meta.ad_account_id ? "Meta מחובר" : "Meta לא מחובר"}</span>
-              <span className="chip">עלות החודש ₪{(data.usage.total_usd * data.usd_ils).toFixed(2)} · {data.usage.turns} תורות</span>
-            </div>
-          </div>
+      <div className="bizbar">
+        {b.profile.logo_asset_id ? <img className="av" src={`/api/files/${b.profile.logo_asset_id}`} alt="" width={44} height={44} /> : <span className="av" style={{ background: b.profile.brand_color ?? "#111a1b", color: "#fff" }} aria-hidden>{b.name.trim().charAt(0)}</span>}
+        <h1>{b.name}</h1>
+        <div className="chips">
+          <span className="chip">{b.settings.package === "premium" ? "פרימיום" : "בסיסית"}</span>
+          <span className={`chip ${b.meta.ad_account_id ? "ok" : "warn"}`}>{b.meta.ad_account_id ? "פייסבוק ואינסטגרם מחוברים" : "פייסבוק לא מחובר"}</span>
+          <span className="chip" title={`${data.usage.turns} תורות שיחה החודש`}>עלות החודש ₪{(data.usage.total_usd * data.usd_ils).toFixed(2)}</span>
         </div>
       </div>
 
-      <div className="quick-actions" role="group" aria-label="פעולות מהירות">
-        <Link href={`/dashboard/${b.id}/design`} className="qa-btn">🎨 מודעה</Link>
-        <button type="button" className="qa-btn" onClick={() => { setTab("יצירה"); setTimeout(() => document.getElementById("new-video")?.scrollIntoView({ behavior: "smooth" }), 80); }}>🎬 סרטון</button>
-        <button type="button" className="qa-btn" onClick={() => dispatchEvent(new CustomEvent("saar:open", { detail: { text: "תפרסם פוסט ב" } }))}>📣 פוסט לרשתות</button>
-        <button type="button" className="qa-btn" onClick={() => setTab("מוצרים")}>🔎 מוצרים</button>
-        <button type="button" className="qa-btn saar" onClick={() => dispatchEvent(new CustomEvent("saar:open", { detail: {} }))}>✨ לדבר עם סער</button>
-      </div>
+      {group.tabs.length > 1 && (
+        <nav className="subnav" aria-label="באזור הזה">
+          {group.tabs.map(([t, label]) => (
+            <a key={t} href={`#${t}`} className={tab === t ? "on" : ""} aria-current={tab === t ? "page" : undefined}>
+              {label}
+              {t === "approvals" && openApprovals ? ` (${openApprovals})` : ""}
+            </a>
+          ))}
+        </nav>
+      )}
+      {group.tabs.length === 1 && <div style={{ height: 18 }} />}
 
-      <div className="tabs" role="tablist">
-        {TABS.map((t) => (
-          <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>
-            {t}
-            {t === "אישורים" && openApprovals ? ` (${openApprovals})` : ""}
-            {t === "לידים" && data.leads.length ? ` (${data.leads.length})` : ""}
-          </button>
-        ))}
-      </div>
-
-      {tab === "שיחה" && <Chat data={data} agentName={agentName} onUpdate={(messages) => { setData({ ...data, messages }); load(); }} />}
-      {tab === "תיק עסק" && <BusinessFile data={data} onSaved={load} />}
-      {tab === "מוצרים" && <ProductsTab businessId={b.id} website={b.profile.links?.website} />}
-      {tab === "אישורים" && (
+      {tab === "home" && <BusinessHome business={b} pending={data.pending} leads={data.leads} campaigns={data.campaigns} assets={data.assets} deals={data.deals} />}
+      {tab === "chat" && <Chat data={data} agentName={agentName} onUpdate={(messages) => { setData({ ...data, messages }); load(); }} />}
+      {tab === "file" && <BusinessFile data={data} onSaved={load} />}
+      {tab === "products" && <ProductsTab businessId={b.id} website={b.profile.links?.website} />}
+      {tab === "approvals" && (
         <div className="card">
           <h2>בקשות אישור</h2>
           {data.pending.length === 0 ? <p className="muted">אין עדיין.</p> : (
@@ -196,7 +192,7 @@ export function BusinessView({ id, agentName }: { id: string; agentName: string 
           )}
         </div>
       )}
-      {tab === "קמפיינים" && (
+      {tab === "campaigns" && (
         <div className="card">
           <h2>קמפיינים</h2>
           {data.campaigns.length === 0 ? <p className="muted">עוד לא עלו קמפיינים.</p> : (
@@ -217,9 +213,9 @@ export function BusinessView({ id, agentName }: { id: string; agentName: string 
           )}
         </div>
       )}
-      {tab === "לידים" && <Leads data={data} onChange={load} />}
-      {tab === "יצירה" && <CreateTab businessId={b.id} />}
-      {tab === "תוכן" && (
+      {tab === "leads" && <Leads data={data} onChange={load} />}
+      {tab === "create" && <CreateTab businessId={b.id} />}
+      {tab === "content" && (
         <div className="card">
           <h2>לוח תוכן</h2>
           {data.posts.length === 0 ? <p className="muted">אין פוסטים מתוזמנים. בחבילת פרימיום הסוכן מציע לוח שבועי לאישור.</p> : (
@@ -239,7 +235,7 @@ export function BusinessView({ id, agentName }: { id: string; agentName: string 
           )}
         </div>
       )}
-      {tab === "משימות" && (
+      {tab === "tasks" && (
         <div className="card">
           <h2>משימות ותזכורות</h2>
           {data.tasks.length === 0 ? <p className="muted">אין משימות.</p> : (
@@ -254,8 +250,8 @@ export function BusinessView({ id, agentName }: { id: string; agentName: string 
           )}
         </div>
       )}
-      {tab === "יומן" && <BusinessAudit businessId={b.id} />}
-      {tab === "חיבורים" && (
+      {tab === "log" && <BusinessAudit businessId={b.id} />}
+      {tab === "connections" && (
         <>
           <Onboarding business={b} onPickAsset={load} />
           <SocialCard businessId={b.id} />
@@ -641,9 +637,9 @@ function Onboarding({ business, onPickAsset }: { business: Business; onPickAsset
         {info?.qr && <img src={info.qr} alt="QR לשיחה עם הסוכן" width={140} height={140} style={{ borderRadius: 8, background: "#fff" }} />}
         <div style={{ flex: "1 1 280px" }}>
           <ol className="small" style={{ marginTop: 0, paddingInlineStart: 18 }}>
-            <li>{p.website_scan_at ? "✅ האתר נסרק" : "○ סריקת אתר (קורה אוטומטית כשיש אתר)"}</li>
-            <li>{p.onboarded_at ? "✅ שיחת היכרות הושלמה" : "○ שיחת היכרות (הסוכן מוביל אותה)"}</li>
-            <li>{p.meta_ready_at ? "✅ Meta מחובר ומוכן" : "○ חיבור Meta (הסוכן מדריך את בעל העסק)"}</li>
+            <li>{p.website_scan_at ? "✓ האתר נסרק" : "○ סריקת אתר (קורה אוטומטית כשיש אתר)"}</li>
+            <li>{p.onboarded_at ? "✓ שיחת היכרות הושלמה" : "○ שיחת היכרות (הסוכן מוביל אותה)"}</li>
+            <li>{p.meta_ready_at ? "✓ Meta מחובר ומוכן" : "○ חיבור Meta (הסוכן מדריך את בעל העסק)"}</li>
           </ol>
           {info?.wa_link ? (
             <div className="small">
@@ -674,7 +670,7 @@ function Onboarding({ business, onPickAsset }: { business: Business; onPickAsset
           <ul className="clean">
             {check.items.map((i) => (
               <li key={i.key}>
-                {i.ok ? "✅" : "❌"} {i.label}
+                {i.ok ? "✓" : "✕"} {i.label}
                 {i.detail ? <span className="muted small"> · {i.detail}</span> : null}
                 {!i.ok && i.fix ? <div className="small muted">{i.fix}</div> : null}
               </li>

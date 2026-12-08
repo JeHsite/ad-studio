@@ -4,6 +4,7 @@ import { getJson } from "../_brand/load";
 import { uploadFile } from "./[id]/VideoTab";
 import Link from "next/link";
 import { BRAND } from "@/lib/brand";
+import { Icon, type IconName } from "../_brand/Icon";
 import { useEffect, useMemo, useState } from "react";
 import type { Business } from "@/lib/db/repo";
 
@@ -64,57 +65,82 @@ export function BusinessList({ agentName, status }: { agentName: string; status:
     load();
   }
 
+  const missing = status.filter((s) => !s.ok);
+  const shown = (list ?? []).filter((b) => !q.trim() || b.name.includes(q.trim()) || b.owner_phones.join(" ").includes(q.replace(/\D/g, "") || "~"));
+  const ATT_ICON: Record<string, [IconName, string]> = { failed: ["x", "warn"], stale: ["clock", "gold"], team: ["bell", "gold"], quiet: ["clock", ""], cost: ["chart", "warn"] };
   return (
-    <main className="wrap">
-      <div className="pagehead">
-        <div>
-          <h1>לקוחות</h1>
-          <p>{agentName !== BRAND.name ? `${agentName} · ` : ""}כל העסקים ש{agentName} מנהל בשבילך</p>
-        </div>
-        <div className="syschips" aria-label="מצב המערכת">
-          {status.map((s) => (
-            <span key={s.label} className={`chip ${s.ok ? "ok" : "no"}`} title={s.hint}>
-              {s.ok ? "✓" : "○"} {s.label}
-            </span>
-          ))}
-          {status.some((s) => !s.ok) && <Link href="/dashboard/setup" className="small">מה חסר ←</Link>}
-        </div>
-      </div>
+    <main className="wrap home">
+      <header className="home-hero agency">
+        <h1>כל הלקוחות</h1>
+        <p className="muted">{agentName !== BRAND.name ? `${agentName} · ` : ""}בוחרים לקוח כדי לעבוד איתו, או מוסיפים חדש.</p>
+      </header>
 
-      <div className="kpis4">
-        <div className="kpi4"><b>{list?.length ?? "–"}</b><span>לקוחות</span></div>
-        <div className="kpi4">
+      {missing.length > 0 && (
+        <Link href="/dashboard/setup" className="att">
+          <span className="att-ico warn"><Icon name="settings" /></span>
+          <span className="att-body"><b>חסרות הגדרות: {missing.map((m) => m.label).join(", ")}</b><p>{!status.find((s) => s.label === "מסד נתונים")?.ok ? "בלי מסד נתונים הנתונים זמניים. " : ""}לחיצה תראה מה להגדיר</p></span>
+        </Link>
+      )}
+
+      <div className="stats">
+        <div className="stat"><b>{list?.length ?? "–"}</b><span>לקוחות</span></div>
+        <div className="stat">
           <b>{list ? list.filter((b) => b.last_inbound_at && Date.now() - Date.parse(b.last_inbound_at) < 7 * 86400000).length : "–"}</b>
           <span>דיברו עם {agentName} השבוע</span>
         </div>
-        <div className="kpi4"><b>₪{(Object.values(usage).reduce((a, x) => a + x, 0) * 3.7).toFixed(0)}</b><span>עלות AI החודש (כל הלקוחות)</span></div>
-        <div className={`kpi4 ${attention.length ? "alert" : ""}`}><b>{attention.length}</b><span>דורש תשומת לב</span></div>
+        <div className="stat"><b>₪{(Object.values(usage).reduce((a, x) => a + x, 0) * 3.7).toFixed(0)}</b><span>עלות AI החודש</span></div>
+        <div className="stat"><b>{attention.length}</b><span>דורש תשומת לב</span></div>
       </div>
-      {!status.find((s) => s.label === "מסד נתונים")?.ok && (
-        <p className="why small">⚠️ בלי DATABASE_URL הנתונים זמניים ונמחקים. עד שמגדירים מפתחות אפשר לעבוד בסימולטור, וקמפיינים רצים במצב הדגמה.</p>
-      )}
 
       {attention.length > 0 && (
-        <div className="card" style={{ borderColor: "var(--warn)" }}>
-          <h2>דורש תשומת לב ({attention.length})</h2>
-          <table className="t">
-            <tbody>
-              {attention.map((a, i) => (
-                <tr key={i}>
-                  <td style={{ width: 28 }}>{{ failed: "⚠️", stale: "⏳", team: "🔔", quiet: "💤", cost: "💸" }[a.kind] ?? "•"}</td>
-                  <td style={{ width: 160 }}><Link href={`/dashboard/${a.business_id}`}>{a.business}</Link></td>
-                  <td className="small">{a.text}</td>
-                  <td className="small muted" style={{ width: 110 }}>{new Date(a.at).toLocaleString("he-IL", { dateStyle: "short", timeStyle: "short" })}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <section>
+          <div className="sec-h"><h2>דורש תשומת לב</h2></div>
+          <div className="att-grid">
+            {attention.slice(0, 8).map((a, i) => {
+              const [ic, tone] = ATT_ICON[a.kind] ?? ["bell", ""];
+              return (
+                <Link key={i} href={`/dashboard/${a.business_id}`} className="att">
+                  <span className={`att-ico ${tone}`}><Icon name={ic} /></span>
+                  <span className="att-body"><b>{a.business}</b><p>{a.text}</p></span>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
       )}
 
-      <div className="card">
-        <h2>לקוח חדש</h2>
-        <form onSubmit={create} className="grid3">
+      <section>
+      <div className="sec-h" style={{ alignItems: "center" }}>
+        <h2>לקוחות</h2>
+        {(list?.length ?? 0) > 4 && <input type="search" placeholder="חיפוש לקוח…" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 220 }} aria-label="חיפוש לקוח" />}
+      </div>
+      {!list ? (
+        loadErr ? <p className="err">{loadErr} <button type="button" className="ghost sm" onClick={() => (setLoadErr(null), load())}>נסה שוב</button></p> : <p className="muted">טוען...</p>
+      ) : list.length === 0 ? (
+        <div className="empty">עוד אין לקוחות. מוסיפים את הראשון למטה.</div>
+      ) : (
+        <div className="biz-grid">
+          {shown.map((b) => (
+            <Link key={b.id} href={`/dashboard/${b.id}`} className="bizcell biz-card">
+              <span className="avatar lg" style={{ background: b.profile.brand_color ?? "var(--ink)" }} aria-hidden>{b.name.trim().charAt(0)}</span>
+              <span className="biz-card-body">
+                <b>{b.name}</b>
+                <span className="small muted">{b.last_inbound_at ? `הודעה אחרונה ${new Date(b.last_inbound_at).toLocaleDateString("he-IL")}` : "עוד לא דיבר עם " + agentName}</span>
+                <span className="biz-card-chips">
+                  <span className={`chip ${b.meta.ad_account_id ? "ok" : ""}`}>{b.meta.ad_account_id ? "Meta מחובר" : "Meta לא מחובר"}</span>
+                  {b.settings.package === "premium" && <span className="chip">פרימיום</span>}
+                  {(usage[b.id] ?? 0) > 0 && <span className="chip">₪{((usage[b.id] ?? 0) * 3.7).toFixed(0)} החודש</span>}
+                </span>
+              </span>
+            </Link>
+          ))}
+        </div>
+      )}
+      </section>
+
+      <details className="card newbiz" open={list?.length === 0 || undefined}>
+        <summary><Icon name="plus" size={16} /> לקוח חדש</summary>
+        <form onSubmit={create} className="grid3" style={{ marginTop: 14 }}>
           <div>
             <label className="f">שם העסק</label>
             <input type="text" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
@@ -136,7 +162,7 @@ export function BusinessList({ agentName, status }: { agentName: string; status:
                   <img src={logoUrl ?? ""} alt="" /> {logo.name.length > 18 ? `${logo.name.slice(0, 16)}…` : logo.name}
                 </>
               ) : (
-                "⬆ בחירת קובץ"
+                <><Icon name="download" size={15} /> בחירת קובץ</>
               )}
             </label>
           </div>
@@ -144,51 +170,9 @@ export function BusinessList({ agentName, status }: { agentName: string; status:
             <button type="submit" disabled={!!creating}>{creating ?? "הוסף לקוח"}</button>
           </div>
         </form>
-        <p className="small muted" style={{ margin: "8px 0 0" }}>הלוגו ייכנס לכל מודעה, פוסט וסרטון. בלי קובץ ננסה להביא אותו מהאתר. מיקום וגודל משנים בתיק העסק ← לוגו.</p>
+        <p className="small muted" style={{ margin: "8px 0 0" }}>הלוגו ייכנס לכל מודעה, פוסט וסרטון. בלי קובץ ננסה להביא אותו מהאתר.</p>
         {error && <div className="err">{error}</div>}
-      </div>
-
-      <div className="card">
-        <div className="row" style={{ justifyContent: "space-between", marginBottom: 8 }}>
-          <h2 style={{ margin: 0 }}>לקוחות</h2>
-          {(list?.length ?? 0) > 4 && <input type="search" placeholder="חיפוש לקוח…" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 220 }} aria-label="חיפוש לקוח" />}
-        </div>
-        {!list ? (
-          loadErr ? <p className="err">{loadErr} <button type="button" className="ghost sm" onClick={() => (setLoadErr(null), load())}>נסה שוב</button></p> : <p className="muted">טוען...</p>
-        ) : list.length === 0 ? (
-          <p className="muted">עוד אין לקוחות. הוסף את הראשון למעלה.</p>
-        ) : (
-          <table className="t">
-            <thead>
-              <tr>
-                <th>עסק</th>
-                <th>וואטסאפ</th>
-                <th>חבילה</th>
-                <th>Meta</th>
-                <th>עלות החודש</th>
-                <th>הודעה אחרונה</th>
-              </tr>
-            </thead>
-            <tbody>
-              {list.filter((b) => !q.trim() || b.name.includes(q.trim()) || b.owner_phones.join(" ").includes(q.replace(/\D/g, "") || "~")).map((b) => (
-                <tr key={b.id} className="rowlink" onClick={(e) => { if (!(e.target as HTMLElement).closest("a,button")) window.location.href = `/dashboard/${b.id}`; }}>
-                  <td>
-                    <Link href={`/dashboard/${b.id}`} className="bizcell">
-                      <span className="avatar" style={{ background: b.profile.brand_color ?? "#2a2f5c" }} aria-hidden>{b.name.trim().charAt(0)}</span>
-                      {b.name}
-                    </Link>
-                  </td>
-                  <td dir="ltr" style={{ textAlign: "right" }}>{b.owner_phones.join(", ") || "—"}</td>
-                  <td><span className="chip">{b.settings.package === "premium" ? "פרימיום" : "בסיסית"}</span></td>
-                  <td>{b.meta.ad_account_id ? <span className="chip ok">מחובר</span> : <span className="chip">לא מחובר</span>}</td>
-                  <td>₪{((usage[b.id] ?? 0) * 3.7).toFixed(2)}</td>
-                  <td className="small muted">{b.last_inbound_at ? new Date(b.last_inbound_at).toLocaleString("he-IL") : "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+      </details>
     </main>
   );
 }

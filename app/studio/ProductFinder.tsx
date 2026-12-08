@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Icon } from "../_brand/Icon";
 import { useEffect, useRef, useState } from "react";
 import type { CatalogProduct } from "@/lib/catalog";
 
@@ -44,7 +45,7 @@ export function ProductFinder({ businessId, limit = 8, autoFocus, current }: { b
   return (
     <div className="pfind">
       <div className="pfind-bar">
-        <span aria-hidden>🔎</span>
+        <span aria-hidden><Icon name="search" size={17} /></span>
         <input
           type="search"
           value={q}
@@ -76,7 +77,7 @@ export function ProductFinder({ businessId, limit = 8, autoFocus, current }: { b
             {d.items.map((p) => (
               <Link key={p.id} href={`/studio/product?b=${businessId}&p=${encodeURIComponent(p.id)}`} className={`pfind-item${current === p.id ? " on" : ""}`} title={p.name}>
                 <span className="pfind-img">
-                  {p.images[0] ? <img src={imgUrl(p.images[0])} alt="" loading="lazy" /> : <span aria-hidden>🛍️</span>}
+                  {p.images[0] ? <img src={imgUrl(p.images[0])} alt="" loading="lazy" /> : <span aria-hidden><Icon name="bag" size={26} /></span>}
                   {p.sale_price != null && <i className="prod-badge">מבצע</i>}
                 </span>
                 <b>{p.name}</b>

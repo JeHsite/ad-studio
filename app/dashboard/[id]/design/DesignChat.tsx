@@ -9,6 +9,7 @@ import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 
 import { applyDesignChanges, describeChanges, hasChanges, type AssistImage, type DesignChanges, type DesignOption } from "@/lib/design-assist-core";
 import type { LogoPlacement } from "@/lib/compose-core";
 import type { AdSpec } from "@/app/api/admin/ads/route";
+import { Icon } from "../../../_brand/Icon";
 
 export interface ChatMsg {
   role: "user" | "assistant";
@@ -24,7 +25,7 @@ export interface ChatMsg {
 }
 
 const QUICK = [
-  "✨ תציע 3 כיוונים שונים",
+  "תציע 3 כיוונים שונים",
   "תעשה את זה יותר יוקרתי",
   "כותרת יותר קצרה וחזקה",
   "תתאים לסטורי",
@@ -108,7 +109,7 @@ export function DesignChat({
 
   return (
     <div className="dchat">
-      <h3>✨ מעצבים ביחד עם סער</h3>
+      <h3><Icon name="spark" size={16} /> מעצבים ביחד עם סער</h3>
       <p className="small muted" style={{ margin: 0 }}>
         סער רואה את המודעה כמו שהיא עכשיו ומשנה אותה מיד. כל שינוי אפשר לבטל.
       </p>
@@ -151,7 +152,7 @@ export function DesignChat({
 
       <div className="dchat-quick">
         {QUICK.map((q) => (
-          <button key={q} type="button" disabled={busy} onClick={() => send(q.replace(/^✨ /, ""))}>
+          <button key={q} type="button" disabled={busy} onClick={() => send(q)}>
             {q}
           </button>
         ))}
@@ -182,7 +183,7 @@ export function DesignChat({
         </button>
       </form>
       <button type="button" className="ghost sm" onClick={() => dispatchEvent(new CustomEvent("saar:open", { detail: { businessId } }))}>
-        💬 לשיחה המלאה עם סער (פרסום, קמפיין, סרטון)
+        לשיחה המלאה עם סער (פרסום, קמפיין, סרטון)
       </button>
     </div>
   );

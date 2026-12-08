@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { CatalogProduct } from "@/lib/catalog";
 import { imgUrl, ProductFinder } from "../ProductFinder";
+import { Icon } from "../../_brand/Icon";
 
 const ils = (n: number | null) => (n == null ? "" : `₪${n.toLocaleString("he-IL", { maximumFractionDigits: 2 })}`);
 
@@ -103,7 +104,7 @@ export function ProductStudio({ businessId, productId }: { businessId: string; p
         <>
           <section className="pstudio-top card">
             <div className="pstudio-gallery">
-              <div className="pstudio-main">{p.images[main] ? <img src={imgUrl(p.images[main])} alt={p.name} /> : <span aria-hidden>🛍️</span>}</div>
+              <div className="pstudio-main">{p.images[main] ? <img src={imgUrl(p.images[main])} alt={p.name} /> : <span aria-hidden><Icon name="bag" size={40} /></span>}</div>
               {p.images.length > 1 && (
                 <div className="pstudio-thumbs" role="group" aria-label="תמונות המוצר">
                   {p.images.slice(0, 8).map((u, i) => (
@@ -134,7 +135,7 @@ export function ProductStudio({ businessId, productId }: { businessId: string; p
           <h2 className="pstudio-h">מה עושים עם המוצר?</h2>
           <div className="pstudio-actions">
             <div className="card pstudio-card">
-              <span className="hub-item-ico" aria-hidden>🎨</span>
+              <span className="hub-item-ico" aria-hidden><Icon name="image" size={18} /></span>
               <h3>לעצב ביחד עם סער</h3>
               <p className="small muted">העורך נפתח עם תמונת המוצר, השם והמחיר. כותבים לסער מה לשנות, והוא משנה על המסך. מבקשים 3 כיוונים ובוחרים.</p>
               <div className="row" style={{ gap: 6 }} role="group" aria-label="גודל">
@@ -145,12 +146,12 @@ export function ProductStudio({ businessId, productId }: { businessId: string; p
                 ))}
               </div>
               <Link className="btn" href={`/dashboard/${businessId}/design?product=${encodeURIComponent(p.id)}&aspect=${aspect}&tool=saar${main ? `&image=${encodeURIComponent(p.images[main])}` : ""}`}>
-                ✨ פתיחת העורך עם סער
+                <Icon name="spark" size={15} /> פתיחת העורך עם סער
               </Link>
             </div>
 
             <div className="card pstudio-card">
-              <span className="hub-item-ico" aria-hidden>🚀</span>
+              <span className="hub-item-ico" aria-hidden><Icon name="rocket" size={18} /></span>
               <h3>קמפיין למוצר</h3>
               <p className="small muted">סער מכין 3 גרסאות מודעה מהתמונה האמיתית, קהל ותקציב, ושולח טיוטה לאישור. שום דבר לא עולה בלי אישור.</p>
               <div className="pstudio-goal" role="radiogroup" aria-label="מטרת הקמפיין">
@@ -175,17 +176,17 @@ export function ProductStudio({ businessId, productId }: { businessId: string; p
                 משהו שחשוב להדגיש (רשות)
                 <input type="text" value={note} onChange={(e) => setNote(e.target.value)} placeholder={price ? `למשל: המחיר ${ils(price)}, משלוח מהיר` : "למשל: עבודת יד, מתנה לחג"} />
               </label>
-              <button type="button" onClick={campaign}>🚀 סער, תכין קמפיין</button>
+              <button type="button" onClick={campaign}><Icon name="rocket" size={15} /> סער, תכין קמפיין</button>
               {sent && <p className="small" role="status">{sent}</p>}
             </div>
 
             <div className="card pstudio-card">
-              <span className="hub-item-ico" aria-hidden>⚡</span>
+              <span className="hub-item-ico" aria-hidden><Icon name="spark" size={18} /></span>
               <h3>עוד דברים</h3>
               <div className="pstudio-more">
                 <button type="button" className="ghost" onClick={() => askSaar(businessId, `תכין 3 גרסאות שונות של מודעה למוצר "${p.name}" ${p.url} עם תמונת המוצר מהאתר`)}>🧪 3 גרסאות מודעה</button>
-                <button type="button" className="ghost" onClick={() => askSaar(businessId, `תעשה סרטון קצר לרילס על המוצר "${p.name}" ${p.url}`)}>🎬 סרטון קצר לרילס</button>
-                <button type="button" className="ghost" onClick={() => askSaar(businessId, `תכין פוסט לרשתות על המוצר "${p.name}" ${p.url} עם תמונת המוצר, ותשלח לאישור`)}>📣 פוסט לכל הרשתות</button>
+                <button type="button" className="ghost" onClick={() => askSaar(businessId, `תעשה סרטון קצר לרילס על המוצר "${p.name}" ${p.url}`)}><Icon name="video" size={15} /> סרטון קצר לרילס</button>
+                <button type="button" className="ghost" onClick={() => askSaar(businessId, `תכין פוסט לרשתות על המוצר "${p.name}" ${p.url} עם תמונת המוצר, ותשלח לאישור`)}><Icon name="megaphone" size={15} /> פוסט לכל הרשתות</button>
               </div>
             </div>
           </div>

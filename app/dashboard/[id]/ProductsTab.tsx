@@ -3,6 +3,7 @@
 import { getJson, LoadFail } from "../../_brand/load";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CatalogProduct, CatalogStatus } from "@/lib/catalog";
+import { Icon } from "../../_brand/Icon";
 
 interface Resp {
   status: CatalogStatus & { total: number };
@@ -93,7 +94,7 @@ export function ProductsTab({ businessId, website }: { businessId: string; websi
         </div>
         <div className="row" style={{ gap: 8 }}>
           {!website && <input type="text" dir="ltr" placeholder="כתובת האתר" value={url} onChange={(e) => setUrl(e.target.value)} style={{ width: 220 }} />}
-          <button type="button" className={st.total ? "ghost" : ""} disabled={running} onClick={rescan}>{st.total ? "↻ סריקה מחדש" : "🔎 לסרוק את כל המוצרים"}</button>
+          <button type="button" className={st.total ? "ghost" : ""} disabled={running} onClick={rescan}>{st.total ? "סריקה מחדש" : "לסרוק את כל המוצרים"}</button>
         </div>
       </div>
       {msg && <div className="why small">{msg}</div>}
@@ -118,7 +119,7 @@ export function ProductsTab({ businessId, website }: { businessId: string; websi
             {d.items.map((p) => (
               <article key={p.id} className="prod">
                 <a href={p.url} target="_blank" rel="noreferrer" className="prod-img" title="פתיחה באתר">
-                  {p.images[0] ? <img src={p.images[0]} alt="" loading="lazy" referrerPolicy="no-referrer" /> : <span>🛍️</span>}
+                  {p.images[0] ? <img src={p.images[0]} alt="" loading="lazy" referrerPolicy="no-referrer" /> : <span><Icon name="bag" size={24} /></span>}
                   {p.sale_price != null && <span className="prod-badge">מבצע</span>}
                   {p.in_stock === false && <span className="prod-badge out">אזל</span>}
                 </a>
@@ -130,9 +131,9 @@ export function ProductsTab({ businessId, website }: { businessId: string; websi
                   {p.category && <span className="small muted prod-cat">{p.category}</span>}
                 </div>
                 <div className="prod-actions">
-                  <button type="button" onClick={() => askSaar(`תכין מודעה למוצר "${p.name}" ${p.url}`)} title="מודעה">🎨 מודעה</button>
-                  <button type="button" onClick={() => askSaar(`תעשה סרטון קצר לרילס על המוצר "${p.name}" ${p.url}`)} title="סרטון">🎬 סרטון</button>
-                  <button type="button" onClick={() => askSaar(`תפרסם פוסט על "${p.name}" ${p.url} ב`)} title="פוסט">📣 פוסט</button>
+                  <button type="button" onClick={() => askSaar(`תכין מודעה למוצר "${p.name}" ${p.url}`)} title="מודעה"><Icon name="image" size={14} /> מודעה</button>
+                  <button type="button" onClick={() => askSaar(`תעשה סרטון קצר לרילס על המוצר "${p.name}" ${p.url}`)} title="סרטון"><Icon name="video" size={14} /> סרטון</button>
+                  <button type="button" onClick={() => askSaar(`תפרסם פוסט על "${p.name}" ${p.url} ב`)} title="פוסט"><Icon name="megaphone" size={14} /> פוסט</button>
                 </div>
               </article>
             ))}

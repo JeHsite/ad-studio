@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Icon } from "../../_brand/Icon";
 import { useEffect, useState } from "react";
 import type { AssetInfo } from "@/lib/db/repo";
 import { VideoTab } from "./VideoTab";
@@ -17,17 +18,17 @@ export function CreateTab({ businessId }: { businessId: string }) {
     <>
       <div className="create-hero">
         <Link href={`/dashboard/${businessId}/design`} className="create-big">
-          <span aria-hidden>🎨</span>
+          <span aria-hidden className="cb-ico"><Icon name="image" size={22} /></span>
           <b>מודעה / תמונה חדשה</b>
           <small>תבניות, תמונות מהקטלוג, טקסט וצבעי המותג. תצוגה חיה.</small>
         </Link>
         <a href="#new-video" className="create-big" onClick={(e) => { e.preventDefault(); document.getElementById("new-video")?.scrollIntoView({ behavior: "smooth" }); }}>
-          <span aria-hidden>🎬</span>
+          <span aria-hidden className="cb-ico"><Icon name="video" size={22} /></span>
           <b>סרטון חדש</b>
           <small>מרעיון, מפורמט או מסרטון שאוהבים. עריכה בציר זמן.</small>
         </a>
         <button type="button" className="create-big ai" onClick={() => saar("תכין לי ")}>
-          <span aria-hidden>✨</span>
+          <span aria-hidden className="cb-ico"><Icon name="spark" size={22} /></span>
           <b>לבקש מסער</b>
           <small>&quot;תכין מודעה למבצע של שישי&quot;: סער עושה הכל ושולח לאישור.</small>
         </button>
@@ -45,9 +46,9 @@ export function CreateTab({ businessId }: { businessId: string }) {
                 <figcaption>
                   <span className="small" title={String(a.meta.headline ?? "")}>{String(a.meta.headline ?? "מודעה")}</span>
                   <span className="ad-actions">
-                    {a.meta.editor ? <Link href={`/dashboard/${businessId}/design?asset=${a.id}`} title="עריכה">✏️</Link> : null}
-                    <a href={`/api/files/${a.id}`} download={`ad-${a.id}.png`} title="הורדה">⬇</a>
-                    <button type="button" title="פרסום" onClick={() => saar(`תפרסם את המודעה (image_asset_id: ${a.id}) ב`)}>📣</button>
+                    {a.meta.editor ? <Link href={`/dashboard/${businessId}/design?asset=${a.id}`} title="עריכה" aria-label="עריכה"><Icon name="edit" size={15} /></Link> : null}
+                    <a href={`/api/files/${a.id}`} download={`ad-${a.id}.png`} title="הורדה" aria-label="הורדה"><Icon name="download" size={15} /></a>
+                    <button type="button" title="פרסום" aria-label="פרסום" onClick={() => saar(`תפרסם את המודעה (image_asset_id: ${a.id}) ב`)}><Icon name="megaphone" size={15} /></button>
                   </span>
                 </figcaption>
               </figure>

@@ -155,11 +155,16 @@ async function shot(p, name) {
 
   // ---------- לקוחות ----------
   let biz = null;
+  // מעבר לאזור בכרטיס הלקוח דרך הקישור (#), כמו התפריט
+  const goTab = async (t) => {
+    await p.evaluate((h) => (location.hash = h), t);
+    await settle(p, 400);
+  };
   await step("דף לקוחות", async () => {
     await p.goto(B + "/dashboard", { waitUntil: "networkidle" });
     await checkPage(p, "dashboard");
     assert((await p.locator("a.bizcell").count()) >= 3, "אין לקוחות ברשימה");
-    assert((await p.locator(".dashbar-me").innerText()).length > 0, "שם המשתמש לא מוצג");
+    assert(await p.locator(".rail .rail-nav").first().isVisible(), "אין תפריט צד");
     await shot(p, "dashboard");
   });
   // לוגו לבדיקה: מלבן אדום בולט, כדי לזהות אותו בפיקסלים
@@ -183,7 +188,8 @@ async function shot(p, name) {
       [sel, fx, fy],
     );
   await step("הוספת לקוח חדש עם לוגו", async () => {
-    const form = p.locator(".card", { hasText: "לקוח חדש" }).first();
+    const form = p.locator("details.newbiz");
+    await form.locator("summary").click();
     await form.locator("input[type=text]").nth(0).fill("בדיקת QA");
     await form.locator("input[type=text]").nth(1).fill("054-9990000");
     await form.locator("input[type=file]").setInputFiles(LOGO);
@@ -193,7 +199,7 @@ async function shot(p, name) {
     await form.locator("button[type=submit]", { hasText: "הוסף לקוח" }).waitFor({ timeout: 15000 });
     await p.locator("a.bizcell", { hasText: "בדיקת QA" }).click();
     await p.waitForURL(/\/dashboard\/biz_/, { timeout: 10000 });
-    await p.locator(".tabs button", { hasText: "תיק עסק" }).click();
+    await goTab("file");
     await p.locator(".logo-card .logo-thumb").waitFor({ timeout: 10000 });
     await p.goto(B + "/dashboard", { waitUntil: "networkidle" });
   });
@@ -204,7 +210,7 @@ async function shot(p, name) {
       await wait(300);
       await s.fill("");
     }
-    await p.locator("tr.rowlink", { hasText: "מאפיית השדה" }).locator("td").nth(2).click();
+    await p.locator("a.bizcell", { hasText: "מאפיית השדה" }).click();
     await p.waitForURL(/\/dashboard\/biz_/, { timeout: 10000 });
     biz = p.url().match(/biz_[a-z0-9]+/)[0];
     await settle(p);
@@ -212,10 +218,10 @@ async function shot(p, name) {
   });
 
   // ---------- כרטיס לקוח: כל הטאבים ----------
-  const tabs = ["שיחה", "יצירה", "מוצרים", "לידים", "קמפיינים", "אישורים", "תוכן", "תיק עסק", "חיבורים", "משימות", "יומן"];
+  const tabs = ["home", "chat", "create", "products", "leads", "campaigns", "approvals", "content", "file", "connections", "tasks", "log"];
   for (const t of tabs) {
     await step(`טאב ${t}`, async () => {
-      await p.locator(".tabs button", { hasText: t }).first().click();
+      await goTab(t);
       await settle(p, 600);
       await checkPage(p, `tab-${t}`);
       await shot(p, `tab-${t}`);
@@ -244,21 +250,25 @@ async function shot(p, name) {
     await shot(p, "logo-card");
     void thumbs;
   });
-  await step("פעולות מהירות בכותרת", async () => {
+  await step("בית העסק: בקשה לסער, תפריט צד", async () => {
     await p.goto(`${B}/dashboard/${biz}`, { waitUntil: "networkidle" });
-    for (const label of ["🔎 מוצרים", "🎬 סרטון"]) {
-      await p.locator(".quick-actions .qa-btn", { hasText: label }).click();
-      await settle(p, 500);
-    }
-    assert((await p.locator(".tabs button.on").innerText()).includes("יצירה"), "סרטון לא עבר ליצירה");
-    await p.locator(".quick-actions .qa-btn", { hasText: "לדבר עם סער" }).click();
+    await p.locator(".ask-chips button", { hasText: "סרטון לרילס" }).click();
+    assert((await p.locator(".ask textarea").inputValue()).length > 5, "הצ׳יפ לא מילא בקשה");
+    await p.locator(".ask button[type=submit]").click();
+    await p.locator(".saar-dock").waitFor({ timeout: 5000 });
+    await p.locator(".sd-msgs .typing").waitFor({ state: "detached", timeout: 60000 }).catch(() => {});
+    await p.keyboard.press("Escape");
+    await p.locator(".rail-nav a", { hasText: "לידים" }).click();
+    await settle(p, 500);
+    assert((await p.locator(".subnav a.on, .rail-nav a.on").first().innerText()).includes("לידים"), "לא עבר ללידים");
+    await p.locator(".rail-saar").click();
     await p.locator(".saar-dock").waitFor({ timeout: 5000 });
     await p.keyboard.press("Escape");
   });
   await step("קישור #products מחליף טאב", async () => {
     await p.goto(`${B}/dashboard/${biz}#products`, { waitUntil: "networkidle" });
     await settle(p, 500);
-    assert((await p.locator(".tabs button.on").innerText()).includes("מוצרים"), "לא עבר");
+    assert((await p.locator(".subnav a.on").innerText()).includes("מוצרים"), "לא עבר");
   });
   await step("מוצרים: חיפוש, סינון, קטגוריה", async () => {
     await p.locator(".prod-filters input[type=search]").fill("לחם");
@@ -284,7 +294,7 @@ async function shot(p, name) {
 
   // ---------- שיחה עם סער (סימולטור) ----------
   const chat = async (text, expect) => {
-    await p.locator(".tabs button", { hasText: "שיחה" }).first().click();
+    await goTab("chat");
     await settle(p, 300);
     const box = p.locator(".composer input[type=text]");
     await box.fill(text);
@@ -343,7 +353,7 @@ async function shot(p, name) {
 
   // ---------- לידים, חיבורים, יומן ----------
   await step("לידים: סימון סגר עם סכום", async () => {
-    await p.locator(".tabs button", { hasText: "לידים" }).first().click();
+    await goTab("leads");
     await settle(p, 500);
     const row = p.locator("table tbody tr").first();
     const sel = row.locator("select");
@@ -356,7 +366,7 @@ async function shot(p, name) {
     await checkPage(p, "leads-after");
   });
   await step("חיבורים: שמירת הגדרות", async () => {
-    await p.locator(".tabs button", { hasText: "חיבורים" }).first().click();
+    await goTab("connections");
     await settle(p, 600);
     const card = p.locator(".card", { hasText: "חיבורים והגדרות" }).first();
     await card.locator("button", { hasText: "שמור" }).click();
@@ -367,7 +377,7 @@ async function shot(p, name) {
     assert(await p.locator(".card", { hasText: "רשתות חברתיות" }).count(), "אין כרטיס רשתות");
   });
   await step("יומן: יש רשומות", async () => {
-    await p.locator(".tabs button", { hasText: "יומן" }).first().click();
+    await goTab("log");
     await settle(p, 800);
     assert((await p.locator(".t.audit tbody tr").count()) >= 1, "יומן ריק");
   });
@@ -744,7 +754,7 @@ async function shot(p, name) {
   });
   await step("יציאה", async () => {
     await p.goto(`${B}/dashboard`, { waitUntil: "networkidle" });
-    await p.locator(".dashbar-out button").click();
+    await p.locator(".rail-bottom form button").click();
     await p.waitForURL(/\/login|\/$/, { timeout: 8000 });
   });
 
@@ -784,7 +794,7 @@ async function shot(p, name) {
   }
   await step("טלפון: סער צף נפתח במסך מלא ושולח", async () => {
     await mp.goto(`${B}/dashboard/${biz}`, { waitUntil: "networkidle" });
-    await mp.locator(".saar-fab").tap();
+    await mp.locator(".tab-saar").tap();
     await mp.locator(".saar-dock").waitFor({ timeout: 5000 });
     const box = await mp.locator(".saar-dock").boundingBox();
     assert(box && box.width >= 380, "לא במסך מלא");

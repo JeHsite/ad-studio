@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import type { AssetInfo } from "@/lib/db/repo";
 import type { VideoProject } from "@/lib/db/video-repo";
+import { Icon } from "../../_brand/Icon";
 
 interface VideoData {
   projects: VideoProject[];
@@ -165,7 +166,7 @@ export function VideoTab({ businessId }: { businessId: string }) {
         </div>
         {error && <div className="err">{error}</div>}
         <div className="row" style={{ gap: 8, marginTop: 14, flexWrap: "wrap" }}>
-          <button disabled={!!busy} onClick={() => create("auto", true)}>✨ תכנון ורינדור</button>
+          <button disabled={!!busy} onClick={() => create("auto", true)}><Icon name="spark" size={15} /> תכנון ורינדור</button>
           <button className="ghost" disabled={!!busy} onClick={() => create("auto", false)}>תכנון לעריכה</button>
           <button className="ghost" disabled={!!busy} onClick={() => create("blank", false)}>תבנית ריקה</button>
           {busy && <span className="small muted"><span className="spinner" /> {busy}</span>}
@@ -181,7 +182,7 @@ export function VideoTab({ businessId }: { businessId: string }) {
             const perf = p.perf as { hook_rate?: number; hold_rate?: number } | null;
             return (
               <Link key={p.id} href={`/dashboard/${businessId}/video/${p.id}`} className="vcard">
-                {p.poster_asset_id ? <img src={`/api/files/${p.poster_asset_id}`} alt="" /> : <span className="ph">🎬</span>}
+                {p.poster_asset_id ? <img src={`/api/files/${p.poster_asset_id}`} alt="" /> : <span className="ph"><Icon name="video" size={26} /></span>}
                 <div>
                   <b>{p.title}</b>
                   <span className={`chip ${p.status === "approved" || p.status === "ready" ? "ok" : p.status === "failed" ? "no" : ""}`}>{STATUS[p.status] ?? p.status}</span>

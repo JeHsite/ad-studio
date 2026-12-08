@@ -12,15 +12,16 @@ import { uploadFile } from "../VideoTab";
 import { loadLogo, LogoControls, useLogoDrag } from "../LogoKit";
 import { DesignChat, type ChatMsg } from "./DesignChat";
 import type { AssistImage } from "@/lib/design-assist-core";
+import { Icon } from "../../../_brand/Icon";
 
 type Tool = "template" | "image" | "text" | "logo" | "style" | "saar";
 const TOOLS: { id: Tool; icon: string; label: string }[] = [
-  { id: "image", icon: "🖼️", label: "תמונה" },
-  { id: "text", icon: "🔤", label: "טקסט" },
-  { id: "template", icon: "🧩", label: "תבנית" },
-  { id: "logo", icon: "🏷️", label: "לוגו" },
-  { id: "style", icon: "🎨", label: "צבע" },
-  { id: "saar", icon: "✨", label: "סער" },
+  { id: "image", icon: "image", label: "תמונה" },
+  { id: "text", icon: "type", label: "טקסט" },
+  { id: "template", icon: "layers", label: "תבנית" },
+  { id: "logo", icon: "tag", label: "לוגו" },
+  { id: "style", icon: "palette", label: "צבע" },
+  { id: "saar", icon: "spark", label: "סער" },
 ];
 const TEMPLATES: { id: Template; name: string }[] = [
   { id: "gradient", name: "שקיעה" },
@@ -315,7 +316,7 @@ export function AdEditor({ businessId, fromAsset, startImage, startHeadline, sta
     <main className="studio-ed">
       <header className="ed-top">
         <Link href={`/dashboard/${businessId}#create`} className="ed-back" aria-label="חזרה">→</Link>
-        <b className="ed-title" title={product?.name}>{product ? `🛍️ ${product.name}` : "עורך מודעות"}</b>
+        <b className="ed-title" title={product?.name}>{product ? product.name : "עורך מודעות"}</b>
         <div className="ed-sizes" role="group" aria-label="גודל">
           {(Object.keys(ASPECTS) as Aspect[]).map((a) => (
             <button key={a} type="button" className={spec.aspect === a ? "on" : ""} onClick={() => update((s) => (s.aspect = a))} title={ASPECTS[a].label}>
@@ -330,7 +331,7 @@ export function AdEditor({ businessId, fromAsset, startImage, startHeadline, sta
           <button type="button" className="ghost sm" onClick={download}>⬇ הורדה</button>
           <button type="button" className="ghost sm" onClick={() => save()} disabled={!!busy}>{saved ? "נשמר ✓" : "שמירה"}</button>
           <button type="button" className="ghost sm" onClick={campaign} disabled={!!busy} title="שומר את המודעה וסער מכין ממנה קמפיין">🚀 קמפיין</button>
-          <button type="button" className="sm ed-primary" onClick={publish} disabled={!!busy}>📣 פרסום</button>
+          <button type="button" className="sm ed-primary" onClick={publish} disabled={!!busy}><Icon name="megaphone" size={15} /> פרסום</button>
         </div>
       </header>
 
@@ -338,7 +339,7 @@ export function AdEditor({ businessId, fromAsset, startImage, startHeadline, sta
         <nav className="ed-rail" aria-label="כלים">
           {TOOLS.map((t) => (
             <button key={t.id} type="button" className={tool === t.id ? "on" : ""} onClick={() => setTool(t.id)} aria-pressed={tool === t.id}>
-              <span aria-hidden>{t.icon}</span>
+              <span aria-hidden><Icon name={t.icon} size={20} /></span>
               {t.label}
             </button>
           ))}
@@ -351,7 +352,7 @@ export function AdEditor({ businessId, fromAsset, startImage, startHeadline, sta
               <div className="row" style={{ gap: 6 }}>
                 <label className="btn-file sm">
                   <input type="file" accept="image/*" hidden onChange={(e) => upload(e.target.files)} />
-                  ⬆ העלאה
+                  העלאה
                 </label>
                 <button type="button" className="ghost sm" onClick={() => update((s) => (s.image = null))}>בלי תמונה</button>
               </div>
@@ -454,7 +455,7 @@ export function AdEditor({ businessId, fromAsset, startImage, startHeadline, sta
                   <p className="small muted">לעסק עוד אין לוגו. מעלים פעם אחת, והוא נכנס לכל תמונה וסרטון.</p>
                   <label className="btn-file sm">
                     <input type="file" accept="image/*" hidden onChange={(e) => uploadLogo(e.target.files)} aria-label="העלאת לוגו" />
-                    ⬆ העלאת לוגו
+                    העלאת לוגו
                   </label>
                 </>
               )}
@@ -514,7 +515,7 @@ export function AdEditor({ businessId, fromAsset, startImage, startHeadline, sta
       <nav className="ed-tabbar" aria-label="כלים">
         {TOOLS.map((t) => (
           <button key={t.id} type="button" className={tool === t.id ? "on" : ""} onClick={() => setTool(t.id)}>
-            <span aria-hidden>{t.icon}</span>
+            <span aria-hidden><Icon name={t.icon} size={20} /></span>
             {t.label}
           </button>
         ))}

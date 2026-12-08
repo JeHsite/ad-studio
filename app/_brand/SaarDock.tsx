@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Icon } from "./Icon";
 import { Mark } from "./Logo";
 
 interface Msg {
@@ -23,17 +24,17 @@ const LAST_KEY = "saar_dock_biz";
 
 /** פקודות מהירות: לחיצה כותבת לסער, אפשר להשלים לפני שליחה */
 const QUICK = [
-  { label: "📣 לפרסם פוסט", text: "תפרסם פוסט ב" },
-  { label: "🎬 סרטון חדש", text: "תעשה סרטון קצר ל" },
-  { label: "🎨 מודעה", text: "תכין מודעה ל" },
-  { label: "🔎 חיפוש מוצר", text: "תחפש בקטלוג: " },
-  { label: "📊 מה המצב?", text: "איך הקמפיינים והלידים השבוע?" },
+  { icon: "image", label: "מודעה", text: "תכין מודעה ל" },
+  { icon: "video", label: "סרטון", text: "תעשה סרטון קצר ל" },
+  { icon: "megaphone", label: "פוסט לרשתות", text: "תפרסם פוסט ב" },
+  { icon: "search", label: "חיפוש מוצר", text: "תחפש בקטלוג: " },
+  { icon: "chart", label: "מה המצב?", text: "איך הקמפיינים והלידים השבוע?" },
 ];
 
 const waText = (text: string) =>
   text.split(/(\*[^*\n]+\*)/g).map((part, i) => (/^\*[^*\n]+\*$/.test(part) ? <b key={i}>{part.slice(1, -1)}</b> : part));
 
-/** כפתור סער צף: בכל מסך בדשבורד ובסטודיו, פותח שיחה עם סער על הלקוח הנוכחי */
+/** פאנל סער: נפתח מהתפריט, משורת הבקשה בבית, מכפתורים בסטודיו, או ב-Ctrl+K. תמיד על הלקוח הנוכחי */
 export function SaarDock() {
   const path = usePathname() ?? "";
   const routeBiz = path.match(/^\/dashboard\/(biz_[A-Za-z0-9]+)/)?.[1] ?? null;
@@ -149,22 +150,10 @@ export function SaarDock() {
 
   return (
     <>
-      <button
-        type="button"
-        className={`saar-fab${open ? " on" : ""}`}
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        aria-controls="saar-dock"
-        title="לדבר עם סער (Ctrl+K)"
-      >
-        <Mark size={34} />
-        <span>סער</span>
-      </button>
-
       {open && (
         <aside id="saar-dock" className="saar-dock" role="dialog" aria-label="שיחה עם סער">
           <header className="sd-head">
-            <Mark size={30} />
+            <Mark size={32} />
             <div className="sd-title">
               <b>סער</b>
               <select value={bizId ?? ""} onChange={(e) => setBizId(e.target.value || null)} aria-label="על איזה לקוח מדברים">
@@ -174,8 +163,7 @@ export function SaarDock() {
                 ))}
               </select>
             </div>
-            {bizId && <Link href={`/dashboard/${bizId}`} className="sd-link" onClick={() => setOpen(false)} title="לכרטיס הלקוח">כרטיס ↗</Link>}
-            <button type="button" className="sd-x" onClick={() => setOpen(false)} aria-label="סגירה">✕</button>
+            <button type="button" className="sd-x" onClick={() => setOpen(false)} aria-label="סגירה"><Icon name="x" size={20} /></button>
           </header>
 
           {!bizId ? (
@@ -211,13 +199,13 @@ export function SaarDock() {
                   </div>
                 ))}
                 {pending && <div className="bubble me">{pending}</div>}
-                {busy && <div className="typing">סער עובד על זה…</div>}
+                {busy && <div className="typing"><span className="dots" aria-hidden><i /><i /><i /></span> סער עובד על זה…</div>}
                 <div ref={endRef} />
               </div>
               {error && <div className="err">{error}</div>}
               <div className="sd-quick" role="group" aria-label="פקודות מהירות">
                 {QUICK.map((q) => (
-                  <button key={q.label} type="button" onClick={() => { setText(q.text); inputRef.current?.focus(); }}>{q.label}</button>
+                  <button key={q.label} type="button" onClick={() => { setText(q.text); inputRef.current?.focus(); }}><Icon name={q.icon} size={15} />{q.label}</button>
                 ))}
               </div>
               <form
@@ -230,7 +218,7 @@ export function SaarDock() {
                   }
                 }}
               >
-                <button type="button" className="sd-attach" onClick={() => fileRef.current?.click()} disabled={busy} title="תמונה, סרטון או הקלטה">📎</button>
+                <button type="button" className="sd-attach" onClick={() => fileRef.current?.click()} disabled={busy} title="תמונה או הקלטה" aria-label="צירוף תמונה או הקלטה"><Icon name="clip" size={20} /></button>
                 <input
                   ref={fileRef}
                   type="file"
@@ -238,7 +226,7 @@ export function SaarDock() {
                   hidden
                   onChange={(e) => {
                     const f = e.target.files?.[0];
-                    if (f) send({ file: f, text }, f.type.startsWith("audio/") ? "🎤 הקלטה" : "📷 תמונה");
+                    if (f) send({ file: f, text }, f.type.startsWith("audio/") ? "הקלטה קולית" : "תמונה");
                     e.target.value = "";
                     setText("");
                   }}
@@ -256,7 +244,7 @@ export function SaarDock() {
                     }
                   }}
                 />
-                <button type="submit" disabled={busy || !text.trim()} aria-label="שליחה">➤</button>
+                <button type="submit" disabled={busy || !text.trim()} aria-label="שליחה"><Icon name="send" size={18} /></button>
               </form>
             </>
           )}

@@ -234,7 +234,7 @@ export function LogoCard({ businessId, brandName, color, logoAssetId, placement,
           ) : (
             <label className="btn-file" style={{ marginBottom: 12, display: "inline-block" }}>
               <input type="file" accept="image/*" hidden onChange={(e) => upload(e.target.files)} aria-label="העלאת לוגו" />
-              ⬆ העלאת לוגו
+              העלאת לוגו
             </label>
           )}
           {!assetId && <p className="small muted">PNG עם רקע שקוף נראה הכי טוב. אפשר גם לשלוח לסער בוואטסאפ ״זה הלוגו שלי״.</p>}
